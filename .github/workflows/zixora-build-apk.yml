@@ -20,14 +20,10 @@ jobs:
           distribution: zulu
           java-version: '17'
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Set up Flutter, tools and core
+        uses: ./.github/actions/setup-flutter
         with:
-          flutter-version: '3.38.5'
-          channel: stable
-
-      - name: Prepare (codegen + core)
-        run: make android-prepare
+          platform: android-apk
 
       - name: Build release APK
         run: make android-apk-release
