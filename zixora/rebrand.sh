@@ -88,10 +88,31 @@ for old, new in [
 print("== splash logo (native_splash + pubspec) ==")
 replace_once("lib/core/widget/native_splash.dart",
              "SvgPicture.asset('assets/images/logo.svg', width: 96, height: 96)",
-             "Image.asset('assets/images/logo.png', width: 96, height: 96)")
+             "Image.asset('assets/images/zixora_logo.png', width: 96, height: 96)")
+replace_once("lib/core/widget/native_splash.dart",
+             "import 'package:flutter_svg/flutter_svg.dart';\n",
+             "")
 replace_once("pubspec.yaml",
              "    - assets/images/logo.svg",
-             "    - assets/images/logo.svg\n    - assets/images/logo.png")
+             "    - assets/images/logo.svg\n    - assets/images/zixora_logo.png")
+
+print("== in-app logo (flutter_gen renames a logo.svg+logo.png clash to logoSvg/logoPng, killing Assets.images.logo) ==")
+print("   -> one Z asset, zixora_logo.png; the five Assets.images.logo call sites move to it.")
+replace_once("lib/features/about/widget/about_page.dart",
+             "Assets.images.logo.svg(width: 64, height: 64),",
+             "Assets.images.zixoraLogo.image(width: 64, height: 64),")
+replace_once("lib/features/home/widget/home_page.dart",
+             "Assets.images.logo.svg(height: 24),",
+             "Assets.images.zixoraLogo.image(height: 24),")
+replace_once("lib/features/intro/widget/intro_page.dart",
+             "return Assets.images.logo.svg(width: size, height: size);",
+             "return Assets.images.zixoraLogo.image(width: size, height: size);")
+replace_once("lib/features/common/qr_code_dialog.dart",
+             "Assets.images.logo.svg(colorFilter: ColorFilter.mode(colors.onPrimary, BlendMode.srcIn))",
+             "Assets.images.zixoraLogo.image(color: colors.onPrimary, colorBlendMode: BlendMode.srcIn)")
+replace_once("lib/features/proxy/widget/proxy_tile.dart",
+             "child: Assets.images.logo.svg(\n              width: size,\n              height: size,\n              colorFilter: ColorFilter.mode(colors[b], BlendMode.srcIn),\n            ),",
+             "child: Assets.images.zixoraLogo.image(\n              width: size,\n              height: size,\n              color: colors[b],\n              colorBlendMode: BlendMode.srcIn,\n            ),")
 
 print("== extra user-visible literals (found during verification) ==")
 # Notification title fallback (Android service notification, shown with no profile).
@@ -164,8 +185,8 @@ for src, dst in [
 shutil.copyfile("zixora/drawable/android12splash.xml", RES / "drawable/android12splash.xml")
 print("  copied zixora/drawable/android12splash.xml -> res/drawable/android12splash.xml")
 # Flutter splash logo (desktop splash widget).
-shutil.copyfile("zixora/logo.png", "assets/images/logo.png")
-print("  copied zixora/logo.png -> assets/images/logo.png")
+shutil.copyfile("zixora/logo.png", "assets/images/zixora_logo.png")
+print("  copied zixora/logo.png -> assets/images/zixora_logo.png")
 
 print("== post-checks ==")
 left = []
