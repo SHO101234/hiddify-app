@@ -1,4 +1,4 @@
-name: Zixora Build APK (stock v5.9.15)
+name: Zixora Build APK (Zixora Premium v5.9.15)
 
 on:
   workflow_dispatch:
@@ -14,6 +14,12 @@ jobs:
         with:
           ref: v5.9.15
 
+      - name: Apply Zixora rebrand overlay
+        run: |
+          git fetch origin main --depth=1
+          git checkout origin/main -- zixora
+          bash zixora/rebrand.sh
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -25,13 +31,23 @@ jobs:
         with:
           platform: android-apk
 
+      - name: Set up release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/keystore.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=keystore.jks\n' "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+
       - name: Build release APK
         run: make android-apk-release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: zixora-premium-stock-apk
+          name: zixora-premium-apk
           path: build/app/outputs/flutter-apk/*.apk
           retention-days: 30
           if-no-files-found: error
