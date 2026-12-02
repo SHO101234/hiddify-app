@@ -187,7 +187,11 @@ class ZixoraSpeedPage extends HookConsumerWidget {
               const Divider(),
               _ResultRow(
                 label: 'Server',
-                value: server?.name ?? '—',
+                value: server == null
+                    ? '—'
+                    : (server.tagDisplay.isEmpty
+                          ? server.tag
+                          : server.tagDisplay),
                 color: theme.colorScheme.onSurface,
               ),
               const Gap(24),
