@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.1 (icon-size fix; 1.0.0 was the first) ==")
-# versionCode 50917: one above v1.0.0's 50916, so this installs as an
+print("== version: Zixora Premium 1.0.2 (connect-button colours; 1.0.1 was the icon fix) ==")
+# versionCode 50918: one above v1.0.1's 50917, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.1+50917.
-# The header will show "1.0.1".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.2+50918.
+# The header will show "1.0.2".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.1+50917")
+             "version: 1.0.2+50918")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -212,6 +212,21 @@ replace_once("lib/core/theme/theme_extensions.dart",
 replace_once("lib/features/app/widget/app.dart",
              "                  themeMode: themeMode.flutterThemeMode,\n                  theme: theme.lightTheme(lightColorScheme),\n                  darkTheme: theme.darkTheme(darkColorScheme),",
              "                  themeMode: themeMode.flutterThemeMode,\n                  theme: theme.lightTheme(null),\n                  darkTheme: theme.darkTheme(null),")
+
+print("== connect-button colours (v1.0.2: connected Z blue, rays green) ==")
+# His order 2026-12-02: when connected, the Z must be BLUE (not the green
+# connectedColor), and the radiating rings beside it must be GREEN.
+# Surgical, button-only: the theme's connectedColor stays green for the
+# other status indicators (health sheet, proxy card, delay indicator).
+# The degraded (amber) and hop-pending (0xFF455FE9) arms are untouched.
+replace_once("lib/features/home/widget/connection_button.dart",
+             "        _Look.connected => buttonTheme.connectedColor!,",
+             "        _Look.connected => const Color(0xFF334DAE),")
+# The ripple ring ("One ring that leaves the button and fades") uses the
+# frame colour (x.col) — now blue — so pin it to the old connected green.
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "  x.ripple(s, x.col, duration: 1.4);",
+             "  x.ripple(s, const Color(0xFF44a334), duration: 1.4);")
 
 print("== expiry notification: scheduled reminder on the expiry day ==")
 # flutter_local_notifications 22.x needs Flutter >= 3.38.1 (CI uses 3.38.x);
