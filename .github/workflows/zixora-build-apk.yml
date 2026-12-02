@@ -1,4 +1,4 @@
-name: Zixora Build APK (Zixora Premium v5.9.15)
+name: Zixora Build APK (Zixora Premium v1.0)
 
 on:
   workflow_dispatch:
@@ -42,7 +42,10 @@ jobs:
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=keystore.jks\n' "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
 
       - name: Build release APK
-        run: make android-apk-release
+        # CHANNEL=prod: the default target is lib/main.dart (Environment.dev ->
+        # header shows "1.0.0 dev"); prod uses lib/main_prod.dart (Environment.prod
+        # -> header shows just "1.0.0") and the release hiddify-core.
+        run: make android-apk-release CHANNEL=prod
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
