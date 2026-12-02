@@ -237,13 +237,14 @@ replace_once("lib/features/profile/overview/profiles_notifier.dart",
 
 print("== core library desugaring (flutter_local_notifications requires it) ==")
 # Run #8 failed at :app:checkReleaseAarMetadata: the notifications plugin
-# needs core library desugaring (AGP 8.6.0; desugar_jdk_libs 2.0.4).
+# needs core library desugaring (AGP 8.6.0; desugar_jdk_libs 2.1.4 — run #9
+# proved 2.0.4 is too old: flutter_local_notifications requires >= 2.1.4).
 replace_once("android/app/build.gradle",
              "        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17",
              "        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n        coreLibraryDesugaringEnabled true")
 replace_once("android/app/build.gradle",
              "dependencies {\n    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])",
-             "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])")
+             "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])")
 
 print("== extra user-visible literals (found during verification) ==")
 # Notification title fallback (Android service notification, shown with no profile).
