@@ -11,6 +11,7 @@ echo "rebrand: repo root $ROOT"
 
 python3 - <<'PYEOF'
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -44,6 +45,16 @@ def replace_sub(path, old, new, expect):
     p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
+
+print("== version: Zixora Premium starts at 1.0 (not Hiddify's 5.9.15) ==")
+# versionCode 50916: one above the rough build's 50915, so this installs as an
+# update over it (same release key) instead of refusing.
+# NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.0+50916.
+# The header will show "1.0.0" — the same 1.0, written in full.
+replace_once("pubspec.yaml",
+             "version: 5.9.15+50915",
+             "version: 1.0.0+50916")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -85,6 +96,20 @@ for old, new in [
 ]:
     replace_once(C, old, new)
 
+print("== support links: Telegram CS bot + Facebook Page (About page rows) ==")
+# Titles are hardcoded English (no new slang keys -> no codegen risk); the
+# Telegram channel row above already points at @zixoravpn via constants.
+replace_once(C,
+             '  static const bugReportEmail = "bug@hiddify.com";',
+             '  /// Zixora customer service bot (Telegram) + Facebook Page.\n'
+             '  static const customerServiceTelegramUrl = "https://t.me/ZixoracustomerserviceBot";\n'
+             '  static const customerServiceTelegramAppUrl = "tg://resolve?domain=ZixoracustomerserviceBot";\n'
+             '  static const facebookPageUrl = "https://www.facebook.com/zixorapremium";\n'
+             '  static const bugReportEmail = "bug@hiddify.com";')
+replace_once("lib/features/about/widget/about_page.dart",
+             "              ListTile(\n                title: Text(t.pages.about.termsAndConditions),",
+             "              ListTile(\n                title: const Text('Customer Service'),\n                trailing: const Icon(FluentIcons.open_24_regular),\n                onTap: () async {\n                  await UriUtils.tryLaunchAppOrWeb(\n                    Uri.parse(Constants.customerServiceTelegramAppUrl),\n                    Uri.parse(Constants.customerServiceTelegramUrl),\n                  );\n                },\n              ),\n              ListTile(\n                title: const Text('Facebook Page'),\n                trailing: const Icon(FluentIcons.open_24_regular),\n                onTap: () async {\n                  await UriUtils.tryLaunch(Uri.parse(Constants.facebookPageUrl));\n                },\n              ),\n              ListTile(\n                title: Text(t.pages.about.termsAndConditions),")
+
 print("== splash logo (native_splash + pubspec) ==")
 replace_once("lib/core/widget/native_splash.dart",
              "SvgPicture.asset('assets/images/logo.svg', width: 96, height: 96)",
@@ -113,6 +138,102 @@ replace_once("lib/features/common/qr_code_dialog.dart",
 replace_once("lib/features/proxy/widget/proxy_tile.dart",
              "child: Assets.images.logo.svg(\n              width: size,\n              height: size,\n              colorFilter: ColorFilter.mode(colors[b], BlendMode.srcIn),\n            ),",
              "child: Assets.images.zixoraLogo.image(\n              width: size,\n              height: size,\n              color: colors[b],\n              colorBlendMode: BlendMode.srcIn,\n            ),")
+
+print("== connect-button logo: Z mark replaces the code-painted Hi mark ==")
+# The big centre button does NOT use an image asset: EclipseButtonPainter
+# draws Hiddify's "Hi" mark from SVG path data (_HiLogo). Replace the whole
+# class with the Z mark traced from z_logo_clean.png (same 64x64 space).
+def replace_span(path, start, end, new):
+    p = Path(path)
+    text = p.read_text(encoding="utf-8")
+    si = text.find(start)
+    ei = text.find(end, si + len(start)) if si != -1 else -1
+    if si == -1 or ei == -1 or text.count(start) != 1 or text.count(end) != 1:
+        sys.exit(f"FAIL: {path}: span markers not found exactly once: {start[:40]!r} / {end[:40]!r}")
+    ei += len(end)
+    p.write_text(text[:si] + new + text[ei:], encoding="utf-8")
+    print(f"  ok {path}: replaced span {start[:40]!r}..{end[:40]!r}")
+
+Z_LOGO_CLASS = '''abstract final class _HiLogo {
+  // Zixora: the Z mark replaces Hiddify's "Hi" mark. Traced from
+  // z_logo_clean.png into the same 64x64 space, in three pieces: the top
+  // bar + diagonal (h), the bottom bar (stem); there is no dot.
+  static final dot = _svgPath('');
+
+  static final h = _svgPath(
+    'M4.7 4.4 L27.6 4.4 L23.2 16.0 L8.8 15.6 Z '
+    'M32.4 5.3 L50.2 15.6 L31.1 54.5 L6.0 54.3 Z',
+  );
+
+  static final stem = _svgPath(
+    'M40.8 43.2 L54.1 42.9 L59.6 54.3 L35.5 54.3 Z',
+  );
+
+  static final all = Path.combine(PathOperation.union, h, stem);
+
+  static Path pathOf(int part) => part < 2 ? h : (part == 2 ? stem : dot);
+
+  static Rect clipOf(int part) => switch (part) {
+    0 => const Rect.fromLTRB(3, 3, 29, 17),
+    1 => const Rect.fromLTRB(5, 4, 52, 56),
+    _ => const Rect.fromLTRB(-2, -2, 66, 66),
+  };
+
+  static const tops = [4.4, 5.3, 42.9, 54.3];
+  static const bottoms = [16.0, 54.5, 54.3, 54.3];
+  static const centersX = [16.1, 29.9, 47.5, 32.0];
+
+  /// The signal bar each part belongs to: the stem and the dot are the third.
+  static const bar = [0, 1, 2, 2];
+
+  /// The order the parts light up in: the dot just after the stem.
+  static const rank = [0.0, 1.0, 2.0, 2.6];
+}'''
+replace_span("lib/features/home/widget/eclipse_button_painter.dart",
+             "abstract final class _HiLogo {",
+             "  static const rank = [0.0, 1.0, 2.0, 2.6];\n}",
+             Z_LOGO_CLASS)
+
+print("== theme colours (zixora palette; system dynamic colour ignored) ==")
+# Hiddify seeds its Material 3 scheme from 0xFF293CA0; the app also lets the
+# system dynamic colour override the seed (DynamicColorBuilder), which would
+# hide the brand colours on the user's phone — pass null so the seed wins.
+replace_once("lib/core/theme/app_theme.dart",
+             "ColorScheme.fromSeed(seedColor: const Color(0xFF293CA0));",
+             "ColorScheme.fromSeed(seedColor: const Color(0xFF334DAE));")
+replace_once("lib/core/theme/app_theme.dart",
+             "ColorScheme.fromSeed(seedColor: const Color(0xFF293CA0), brightness: Brightness.dark);",
+             "ColorScheme.fromSeed(seedColor: const Color(0xFF334DAE), brightness: Brightness.dark);")
+replace_once("lib/core/theme/theme_extensions.dart",
+             "idleColor: Color(0xFF4a4d8b),",
+             "idleColor: Color(0xFF334DAE),")
+# The same two lines also exist in a commented-out block below (themeMode
+# AFTER them there, BEFORE them here) — anchor on the 3-line live block.
+replace_once("lib/features/app/widget/app.dart",
+             "                  themeMode: themeMode.flutterThemeMode,\n                  theme: theme.lightTheme(lightColorScheme),\n                  darkTheme: theme.darkTheme(darkColorScheme),",
+             "                  themeMode: themeMode.flutterThemeMode,\n                  theme: theme.lightTheme(null),\n                  darkTheme: theme.darkTheme(null),")
+
+print("== expiry notification: scheduled reminder on the expiry day ==")
+# flutter_local_notifications 22.x needs Flutter >= 3.38.1 (CI uses 3.38.x);
+# timezone is a direct dep per the plugin's lint rule. No manifest change:
+# POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED are already declared.
+replace_once("pubspec.yaml",
+             "  shared_preferences: ^2.5.2",
+             "  shared_preferences: ^2.5.2\n  flutter_local_notifications: ^22.0.0\n  timezone: ^0.11.0")
+# New overlay Dart file -> lib/.
+_src = Path("zixora/lib/core/notification/expiry_reminder_service.dart")
+if not _src.exists():
+    sys.exit(f"FAIL: overlay file missing: {_src}")
+shutil.copyfile(_src, "lib/core/notification/expiry_reminder_service.dart")
+print(f"  copied {_src} -> lib/core/notification/expiry_reminder_service.dart")
+# Wire it: the profiles stream re-syncs reminders on every emission (add,
+# refresh, delete, app start), so no other hook is needed.
+replace_once("lib/features/profile/overview/profiles_notifier.dart",
+             "import 'package:hiddify/core/notification/in_app_notification_controller.dart';",
+             "import 'package:hiddify/core/notification/expiry_reminder_service.dart';\nimport 'package:hiddify/core/notification/in_app_notification_controller.dart';")
+replace_once("lib/features/profile/overview/profiles_notifier.dart",
+             "    return _profilesRepo.watchAll(sort: sort.by, sortMode: sort.mode).map((event) => event.getOrElse((l) => throw l));",
+             "    return _profilesRepo.watchAll(sort: sort.by, sortMode: sort.mode).map((event) {\n      final profiles = event.getOrElse((l) => throw l);\n      // Zixora: keep the expiry-day reminders in step with the subscriptions.\n      unawaited(ExpiryReminderService.instance.syncAll(profiles));\n      return profiles;\n    });")
 
 print("== extra user-visible literals (found during verification) ==")
 # Notification title fallback (Android service notification, shown with no profile).
