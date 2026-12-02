@@ -54,15 +54,10 @@ class WorldMapPanel extends HookConsumerWidget {
                   child: Image.asset(
                     'assets/images/world_map.png',
                     fit: BoxFit.fill,
-                    colorFilter: theme.brightness == Brightness.dark
-                        ? ColorFilter.mode(
-                            Colors.white.withValues(alpha: .55),
-                            BlendMode.srcIn,
-                          )
-                        : ColorFilter.mode(
-                            Colors.black.withValues(alpha: .5),
-                            BlendMode.srcIn,
-                          ),
+                    color: theme.brightness == Brightness.dark
+                        ? Colors.white.withValues(alpha: .55)
+                        : Colors.black.withValues(alpha: .5),
+                    colorBlendMode: BlendMode.srcIn,
                   ),
                 ),
                 if (point != null)
