@@ -235,6 +235,16 @@ replace_once("lib/features/profile/overview/profiles_notifier.dart",
              "    return _profilesRepo.watchAll(sort: sort.by, sortMode: sort.mode).map((event) => event.getOrElse((l) => throw l));",
              "    return _profilesRepo.watchAll(sort: sort.by, sortMode: sort.mode).map((event) {\n      final profiles = event.getOrElse((l) => throw l);\n      // Zixora: keep the expiry-day reminders in step with the subscriptions.\n      unawaited(ExpiryReminderService.instance.syncAll(profiles));\n      return profiles;\n    });")
 
+print("== core library desugaring (flutter_local_notifications requires it) ==")
+# Run #8 failed at :app:checkReleaseAarMetadata: the notifications plugin
+# needs core library desugaring (AGP 8.6.0; desugar_jdk_libs 2.0.4).
+replace_once("android/app/build.gradle",
+             "        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17",
+             "        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n        coreLibraryDesugaringEnabled true")
+replace_once("android/app/build.gradle",
+             "dependencies {\n    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])",
+             "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])")
+
 print("== extra user-visible literals (found during verification) ==")
 # Notification title fallback (Android service notification, shown with no profile).
 replace_once("android/app/src/main/kotlin/com/hiddify/hiddify/bg/ServiceNotification.kt",
