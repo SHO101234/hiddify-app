@@ -44,7 +44,7 @@ class HomePage extends HookConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Center(child: ConnectionButton(size: 200)),
+              const Center(child: ConnectionButton()),
               const Center(child: ConnectedTimer()),
               const SizedBox(height: 4),
               const WorldMapPanel(),
