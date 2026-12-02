@@ -42,18 +42,22 @@ def save(img, path, **kw):
     print('wrote', path, img.size)
 
 
-# --- Launcher squares: navy bg, Z sized to match the FIRST zixora app's icon ---
-# (measured: first app's Z fills 45% of the side; the 64% fit looked huge) ---
+# --- Launcher squares: navy bg, Z SMALLER than the first app's icon ---
+# (first app's Z fills 45% of the side; Premium at 0.45 still looked too big
+# on his phone, so 0.36) ---
 for d, size in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
     for name in ('ic_launcher.webp', 'ic_launcher_round.webp'):
         c = Image.new('RGBA', (size, size), NAVY)
-        paste_fit(c, z, round(size * 0.45), round(size * 0.45))
+        paste_fit(c, z, round(size * 0.36), round(size * 0.36))
         save(c, os.path.join(ICONS, f'mipmap-{d}', name), lossless=True)
 
-# --- Adaptive foreground 432x432: transparent, Z at first-app scale ---
-# (measured: first app's Z is 39% of the 432px layer; the 264px safe-zone fit = 61%, huge) ---
+# --- Adaptive foreground 432x432: transparent, Z at 120px ---
+# (the launcher crops the 108dp layer to a ~66dp safe zone, so a Z at 39% of
+# the layer reads as ~64% of the visible icon — that is why 168px still
+# looked too big. 120px = 28% of the layer = ~45% of the visible icon,
+# matching the first app's visible size) ---
 c = Image.new('RGBA', (432, 432), (0, 0, 0, 0))
-paste_fit(c, z, 168, 168)
+paste_fit(c, z, 120, 120)
 save(c, os.path.join(ICONS, 'drawable', 'ic_launcher_foreground.png'))
 
 # --- TV banner 320x180: navy, Z centred ---

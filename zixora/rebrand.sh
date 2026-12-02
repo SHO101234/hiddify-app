@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium starts at 1.0 (not Hiddify's 5.9.15) ==")
-# versionCode 50916: one above the rough build's 50915, so this installs as an
+print("== version: Zixora Premium 1.0.1 (icon-size fix; 1.0.0 was the first) ==")
+# versionCode 50917: one above v1.0.0's 50916, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.0+50916.
-# The header will show "1.0.0" — the same 1.0, written in full.
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.1+50917.
+# The header will show "1.0.1".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.0+50916")
+             "version: 1.0.1+50917")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
