@@ -1,4 +1,4 @@
-name: Zixora Build APK (Zixora Premium v1.0)
+name: Zixora Build APK (Zixora Premium v1.0.1)
 
 on:
   workflow_dispatch:
