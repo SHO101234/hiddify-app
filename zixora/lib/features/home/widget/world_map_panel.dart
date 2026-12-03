@@ -54,10 +54,13 @@ class WorldMapPanel extends HookConsumerWidget {
                   child: Image.asset(
                     'assets/images/world_map.png',
                     fit: BoxFit.fill,
+                    // Zixora v1.0.4: the asset is colourful now — no srcIn
+                    // tint (it would flatten every landmass to one colour).
+                    // Dark mode only dims it a little, keeping the hues.
                     color: theme.brightness == Brightness.dark
-                        ? Colors.white.withValues(alpha: .55)
-                        : Colors.black.withValues(alpha: .5),
-                    colorBlendMode: BlendMode.srcIn,
+                        ? Colors.black.withValues(alpha: .15)
+                        : null,
+                    colorBlendMode: BlendMode.srcATop,
                   ),
                 ),
                 if (point != null)
