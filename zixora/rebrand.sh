@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.4 (user verdict on 1.0.3: subscription entry, live speed test, colourful map, blue halo button) ==")
-# versionCode 50920: one above v1.0.3's 50919, so this installs as an
+print("== version: Zixora Premium 1.0.5 (user verdict on 1.0.4: Speed tab to look like Ookla) ==")
+# versionCode 50921: one above v1.0.4's 50920, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.4+50920.
-# The header will show "1.0.4".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.5+50921.
+# The header will show "1.0.5".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.4+50920")
+             "version: 1.0.5+50921")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -683,6 +683,236 @@ print("== v1.0.4: bottom-nav label 'Support', one line ==")
 replace_once("lib/core/router/adaptive_layout/my_adaptive_layout.dart",
              "    if (isMobileBreakpoint) ShellRouteAction(Icons.support_agent_rounded, 'Customer Service'),",
              "    if (isMobileBreakpoint) ShellRouteAction(Icons.support_agent_rounded, 'Support'),")
+
+print("== v1.0.5 (user verdict on 1.0.4, 2026-12-03) ==")
+# (1) Speed tab, Ookla-style. The Speed tab works (Ping 46 ms / 20 down /
+# 30 up on-device) but the user wants the page to LOOK like the Ookla
+# Speedtest app. The new speed_page.dart (copied by the v1.0.3 section
+# above, from the overlay) lays it out that way: live DOWNLOAD / UPLOAD
+# at the top, a Ping row, four usage icons with dot ratings, a big gauge
+# with Ookla's 0–1000 log scale and tick marks and a cyan-to-blue arc
+# plus a needle, and the server at the bottom (name + IP on the left,
+# ISP + place on the right). The test itself is unchanged: real ping
+# first, 10 MB up/down samples, live gauge from the core stats stream,
+# server = country + name, never the group tag "balance".
+# NOTE: the v1.0.4 adaptive linear gauge max is gone — Ookla's fixed
+# 0–1000 log scale replaces it. A 20 Mbps needle sits a third of the way
+# round the dial on the log scale (2% on a linear 1000 scale), which is
+# the readability the adaptive max was there for.
+# The core exposes no jitter or loss, so the Ping row is ping only; the
+# server IP is shown only when the core has a fresh ipinfo lookup.
+# (2) Connected button goes GREEN (supersedes the v1.0.4 "keep Z blue"
+# order): the whole button green, the Z green too — disc filled dark
+# green, Z in the bright theme green, halo green.
+# (3) The four themes must look different: Navy Blue looked identical to
+# Black and Light Blue identical to White, because both pairs shared one
+# seed scheme. Each named theme now gets its own palette (see
+# app_theme.dart below).
+# (4) Key entry on Home: a profile row above the connect button (the new
+# home_page.dart, copied above), showing the active profile's name or
+# "Add subscription" — one tap to the profiles page / add sheet. The
+# Settings Subscription tile stays.
+# (5) Home layout: the button block sits a little lower (same file).
+
+print("== v1.0.5: connected button goes green (supersedes v1.0.4 blue) ==")
+# The arm v1.0.4 set to blue goes back to the theme's connected green
+# (0xFF44a334) — the Z takes this colour. The disc and halo are painted
+# green in _connected below; the "Connected" text is already green.
+replace_once("lib/features/home/widget/connection_button.dart",
+             "        _Look.connected => const Color(0xFF334DAE),",
+             "        _Look.connected => buttonTheme.connectedColor!,")
+CONNECTED_HALO_GREEN = '''/// Connected, all green: the disc is filled dark green, the Z is the
+/// bright theme green, and a soft green halo rings the whole button.
+///
+/// v1.0.5 supersedes the v1.0.4 blue button (the user asked for green
+/// on-device). Two greens, so the Z still reads: the disc is dark green
+/// 0xFF1B5E20, the Z is the theme's connected green 0xFF44a334. No sun,
+/// no plasma, no rays, no ripple ring: the traffic no longer paints light
+/// round the button.
+void _connected(_Ctx x) {
+  final s = x.f.since;
+  final t = x.p.traffic;
+
+  // the halo: layered soft rings in the theme green, pulsing slowly on the
+  // button's clock (frozen while the button stands still), a little
+  // brighter while traffic flows
+  final pulse = .5 + .5 * math.sin(x.f.time * 2 * math.pi / 2.4);
+  final outer = .10 + .06 * pulse + .04 * t.total;
+  final mid = .18 + .10 * pulse + .06 * t.total;
+  final edge = .45 + .15 * pulse;
+  x.c.drawCircle(
+    x.center,
+    x.r + 14,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 16
+      ..color = _alpha(const Color(0xFF44a334), outer),
+  );
+  x.c.drawCircle(
+    x.center,
+    x.r + 6,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..color = _alpha(const Color(0xFF44a334), mid),
+  );
+  x.disc();
+  // the disc itself, filled dark green — the white disc under it is only
+  // the base (its shadow still shows round the edge). The Z, in the bright
+  // theme green, reads against it.
+  x.c.drawCircle(x.center, x.r, Paint()..color = const Color(0xFF1B5E20));
+  x.ring(x.r - .5, _alpha(const Color(0xFF44a334), edge), 1.6);
+
+  // the bars settle with a spring, then breathe in a slow wave, a little taller with more traffic,
+  // and the dot floats; a button that stands still keeps them at rest
+  final alive = _easeInOut((s - 1.2) / 1.2);
+  final motion = x.p.simple ? 0.0 : alive;
+  final h = [for (var b = 0; b < 3; b++) .75 + .25 * _spring(s * 1.1 - b * .12)];
+  double breathe(int bar) => 1 - motion * (.035 * _osc(x.f.time, 3.2, -bar * .12) - .03 * t.total);
+  final stem = h[2] * breathe(2);
+  x.logo(
+    parts: [
+      _Part(scaleY: h[0] * breathe(0)),
+      _Part(scaleY: h[1] * breathe(1)),
+      _Part(scaleY: stem),
+      _Part(dy: (1 - stem) * 35.2 - 1.2 * motion * _osc(x.f.time, 2.6)),
+    ],
+  );
+  x.star(x.toPx(const Offset(67, -2)), 6 * _bump((s - .5) / .9));
+  if (alive <= 0 || !x.p.drawLogo) return;
+  x.logoSpace((c) {
+    // Both are white over the logo's box, and show only on the logo: the button under it is
+    // white already. So the box is clip enough, and far cheaper than the logo's outline.
+    c.clipRect(const Rect.fromLTRB(-2, -2, 66, 66));
+    // some depth: a little lighter at the top
+    c.drawRect(
+      const Rect.fromLTRB(-2, -2, 66, 66),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: .16 * alive),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(const Rect.fromLTRB(0, 0, 64, 64)),
+    );
+    // a faint shine every 6 s
+    final p = ((s - 1.5) % 6) / 1.6;
+    if (p <= 0 || p >= 1) return;
+    final cx = _lerp(-30, 94, _easeInOut(p));
+    c.translate(32, 32);
+    c.rotate(.35);
+    c.translate(-32, -32);
+    final band = Rect.fromLTWH(cx - 12, -30, 24, 124);
+    c.drawRect(
+      band,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: .28 * alive),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(band),
+    );
+  });
+}'''
+replace_span("lib/features/home/widget/eclipse_button_painter.dart",
+             "void _connected(_Ctx x) {",
+             "        ).createShader(band),\n    );\n  });\n}",
+             CONNECTED_HALO_GREEN)
+
+print("== v1.0.5: each theme gets its own palette ==")
+# Navy Blue looked identical to Black and Light Blue identical to White:
+# each pair shared one seed scheme, and only Black's scaffold differed.
+# Now the light scheme is tinted per mode (Light Blue = light-blue tint,
+# White = pure white) and the dark scheme per mode (Navy Blue = deep navy,
+# Black = true black; White on a dark phone keeps the default dark scheme).
+replace_once("lib/core/theme/app_theme.dart",
+             '''  ThemeData lightTheme(ColorScheme? lightColorScheme) {
+    final ColorScheme scheme = lightColorScheme ?? ColorScheme.fromSeed(seedColor: const Color(0xFF334DAE));
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      fontFamily: fontFamily,
+      extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
+    );
+  }''',
+             '''  ThemeData lightTheme(ColorScheme? lightColorScheme) {
+    // Zixora v1.0.5: Light Blue is a light-blue tint throughout; White is
+    // pure white. (Upstream both used the same seed scheme, so switching
+    // between them changed nothing.)
+    final lightBlue = mode == AppThemeMode.light;
+    final ColorScheme scheme =
+        lightColorScheme ??
+        ColorScheme.fromSeed(seedColor: lightBlue ? const Color(0xFF6F96D1) : const Color(0xFF334DAE));
+    final ColorScheme tinted = scheme.copyWith(
+      surface: lightBlue ? const Color(0xFFE8F2FE) : Colors.white,
+      surfaceContainerLowest: lightBlue ? const Color(0xFFE8F2FE) : Colors.white,
+      surfaceContainerLow: lightBlue ? const Color(0xFFDDEAFB) : const Color(0xFFF7F7F7),
+      surfaceContainer: lightBlue ? const Color(0xFFD0E4FD) : const Color(0xFFF2F2F2),
+      surfaceContainerHigh: lightBlue ? const Color(0xFFC4DAF8) : const Color(0xFFEBEBEB),
+      surfaceContainerHighest: lightBlue ? const Color(0xFFB7D0F5) : const Color(0xFFE4E4E4),
+    );
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: tinted,
+      scaffoldBackgroundColor: lightBlue ? const Color(0xFFD0E4FD) : Colors.white,
+      fontFamily: fontFamily,
+      extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
+    );
+  }''')
+replace_once("lib/core/theme/app_theme.dart",
+             '''  ThemeData darkTheme(ColorScheme? darkColorScheme) {
+    final ColorScheme scheme =
+        darkColorScheme ?? ColorScheme.fromSeed(seedColor: const Color(0xFF334DAE), brightness: Brightness.dark);
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: mode.trueBlack ? Colors.black : scheme.surface,
+      fontFamily: fontFamily,
+      extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
+    );
+  }''',
+             '''  ThemeData darkTheme(ColorScheme? darkColorScheme) {
+    // Zixora v1.0.5: Navy Blue is deep navy throughout; Black is true black;
+    // White on a dark phone keeps the default dark scheme. (Upstream Navy
+    // and Black shared one dark seed scheme, so the two looked identical.)
+    final ColorScheme scheme =
+        darkColorScheme ?? ColorScheme.fromSeed(seedColor: const Color(0xFF334DAE), brightness: Brightness.dark);
+    final ColorScheme tinted = switch (mode) {
+      AppThemeMode.dark => scheme.copyWith(
+        surface: const Color(0xFF12295E),
+        surfaceContainerLowest: const Color(0xFF081740),
+        surfaceContainerLow: const Color(0xFF0C2050),
+        surfaceContainer: const Color(0xFF12295E),
+        surfaceContainerHigh: const Color(0xFF1A3468),
+        surfaceContainerHighest: const Color(0xFF22407A),
+      ),
+      AppThemeMode.black => scheme.copyWith(
+        surface: Colors.black,
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: const Color(0xFF0A0A0A),
+        surfaceContainer: const Color(0xFF111111),
+        surfaceContainerHigh: const Color(0xFF181818),
+        surfaceContainerHighest: const Color(0xFF1F1F1F),
+      ),
+      _ => scheme,
+    };
+    final scaffold = switch (mode) {
+      AppThemeMode.dark => const Color(0xFF091F5B),
+      AppThemeMode.black => Colors.black,
+      _ => scheme.surface,
+    };
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: tinted,
+      scaffoldBackgroundColor: scaffold,
+      fontFamily: fontFamily,
+      extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
+    );
+  }''')
 
 print("== post-checks ==")
 left = []
