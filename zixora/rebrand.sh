@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.9 (custom in-app speed test) ==")
-# versionCode 50925: one above v1.0.8's 50924, so this installs as an
+print("== version: Zixora Premium 1.0.10 (gradient-Z button, Renew borders, fast launch, size trim) ==")
+# versionCode 50926: one above v1.0.9's 50925, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.9+50925.
-# The header will show "1.0.9".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.10+50926.
+# The header will show "1.0.10".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.9+50925")
+             "version: 1.0.10+50926")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -119,7 +119,14 @@ replace_once("lib/core/widget/native_splash.dart",
              "")
 replace_once("pubspec.yaml",
              "    - assets/images/logo.svg",
-             "    - assets/images/logo.svg\n    - assets/images/zixora_logo.png")
+             "    - assets/images/logo.svg\n    - assets/images/zixora_logo.png\n    - assets/images/zixora_z_mark.png")
+# v1.0.10: the Nowruz artwork leaves the bundle (the gradient Z shows all
+# year now; see the button section below). Removing the lines here stops
+# flutter_gen emitting connectNorouz/disconnectNorouz, so the code
+# references must go too — they do, in the same version.
+replace_once("pubspec.yaml",
+             "    - assets/images/connect_norouz.PNG\n    - assets/images/disconnect_norouz.PNG\n",
+             "")
 
 print("== in-app logo (flutter_gen renames a logo.svg+logo.png clash to logoSvg/logoPng, killing Assets.images.logo) ==")
 print("   -> one Z asset, zixora_logo.png; the five Assets.images.logo call sites move to it.")
@@ -430,6 +437,20 @@ print("  copied zixora/drawable/android12splash.xml -> res/drawable/android12spl
 # Flutter splash logo (desktop splash widget).
 shutil.copyfile("zixora/logo.png", "assets/images/zixora_logo.png")
 print("  copied zixora/logo.png -> assets/images/zixora_logo.png")
+# v1.0.10: the transparent gradient Z crop for the Home connect button
+# (z_mark.png is the Z-only crop of the new brand kit; logo.png has a solid
+# #334DAE background and must NOT be used on the button).
+shutil.copyfile("zixora/z_mark.png", "assets/images/zixora_z_mark.png")
+print("  copied zixora/z_mark.png -> assets/images/zixora_z_mark.png")
+# v1.0.10: the Nowruz artwork (1,799,150 + 170,520 bytes) is dead weight
+# once the gradient Z shows all year — delete both PNGs from the tree.
+for _norouz in ("assets/images/connect_norouz.PNG", "assets/images/disconnect_norouz.PNG"):
+    _p = Path(_norouz)
+    if _p.exists():
+        _p.unlink()
+        print(f"  deleted {_p}")
+    else:
+        print(f"  note: {_p} already absent")
 
 print("== v1.0.4 (user verdict on 1.0.3, 2026-12-03) ==")
 # (1) Subscription entry: the redesign removed the Profiles tab, so a fresh
@@ -1008,6 +1029,99 @@ replace_span("lib/features/home/widget/eclipse_button_painter.dart",
              "void _connected(_Ctx x) {",
              "        ).createShader(band),\n    );\n  });\n}",
              CONNECTED_LIGHT_GREEN)
+
+print("== v1.0.10: connect button shows the gradient Z image ==")
+# His verdict on v1.0.9: the Home button Z still looked like the old Z,
+# because EclipseButtonPainter draws it from traced paths in a flat solid
+# colour. The button now shows the new gradient Z image instead; the painted
+# logo is switched off, the disc goes navy (the light end of the gradient
+# would wash out on the old white disc), and the rim colour per state +
+# "Connected" label + timer still carry the state — the Z itself no longer
+# changes colour per state. Button size, tap behaviour and layout unchanged.
+# The image is sized to the old logo's ink box: logoRect is 74x74 and the
+# crop's Z fills ~90% of its frame, so 70x65 matches the painted ink
+# (~64 wide, ~58 tall).
+replace_once("lib/features/home/widget/connection_button.dart",
+             "    final today = DateTime.now();\n",
+             "")
+replace_once("lib/features/home/widget/connection_button.dart",
+             "      image: switch (look) {\n        _Look.connected || _Look.noProxies || _Look.hotReloading => Assets.images.connectNorouz,\n        _ => Assets.images.disconnectNorouz,\n      },\n      useImage: today.day >= 19 && today.day <= 23 && today.month == 3,",
+             "      // Zixora: the Nowruz artwork is gone (v1.0.10 size trim); the gradient\n      // Z image below shows all year, so the seasonal branch is always off.\n      image: Assets.images.zixoraZMark,\n      useImage: false,")
+replace_once("lib/features/home/widget/connection_button.dart",
+             "                                    drawLogo: !useImage,",
+             "                                    // Zixora: the gradient Z image below replaces the painted logo.\n                                    drawLogo: false,")
+BUTTON_Z_IMAGE = '''                      // Zixora: the gradient Z image replaces the code-painted flat Z. It
+                      // sits above the painted disc and below the tap inkwell, and fades to
+                      // 38% while loading exactly like the painted logo did.
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Opacity(
+                              opacity: look == _Look.loading ? .38 : 1,
+                              child: Image.asset('assets/images/zixora_z_mark.png', width: 70, height: 65),
+                            ),
+                          ),
+                        ),
+                      ),
+'''
+replace_once("lib/features/home/widget/connection_button.dart",
+             "                      // the ink only tints the face a little: a solid hover or focus color would hide the logo\n",
+             BUTTON_Z_IMAGE + "                      // the ink only tints the face a little: a solid hover or focus color would hide the logo\n")
+# The disc face: navy so the light gradient reads.
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "  /// The white button with its soft shadow and bevel.",
+             "  /// The navy button with its soft shadow and bevel.")
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "    canvas.drawCircle(_center, _r, Paint()..color = Colors.white);",
+             "    // Zixora: navy disc so the light end of the gradient Z reads (on the\n    // old white disc it washed out).\n    canvas.drawCircle(_center, _r, Paint()..color = const Color(0xFF091F5B));")
+
+print("== v1.0.10: faster first connect — lighter test URL ==")
+# On connect the core waits for its first successful ping (urltest round)
+# before the button can show Started. The default test URL fetched a small
+# HTML page from Apple; Google's connectivity check answers an empty 204,
+# which is the lightest round-trip available — and it is already one of the
+# URLs the user can pick in Settings, so this only changes the default.
+# This is the one connect-path change that is safe from the overlay: the
+# selector/urltest themselves live in the Go core, keep-top-quick is already
+# on by default, and changing default-proxy (balance/lowest/first) would be
+# a behaviour gamble on unverified core semantics — not done.
+replace_once("lib/features/settings/data/config_option_repository.dart",
+             "    \"http://captive.apple.com/hotspot-detect.html\",\n    possibleValues: List.of([",
+             "    \"http://connectivitycheck.gstatic.com/generate_204\",\n    possibleValues: List.of([",)
+
+print("== v1.0.10: faster app start — core setup after the first frame ==")
+# lazyBootstrap awaited the hiddify-core native setup (core process + gRPC
+# + mTLS) before runApp, so the ~4s the user sees is largely the core
+# blocking the first frame. It now runs after runApp: the status stream
+# picks the core up when ready, profile loading and the expiry-notification
+# setup are untouched (neither depends on the core), and connect() calls
+# setup() itself, so an early tap still works. setup() is re-runnable by
+# design (it runs again on every resume), and the same restart signal the
+# notifiers already watch fires when it lands.
+BOOTSTRAP_DEFERRED_CORE = '''  // Zixora: the core's native setup (process + gRPC + mTLS) is the slowest
+  // part of launch and it blocks the first frame. Run it after runApp so
+  // the app opens at once; the status stream picks it up when ready, and
+  // connect() calls setup() itself, so an early tap still works. setup()
+  // is re-runnable by design (it runs again on every resume).
+  unawaited(_safeInit("hiddify-core", () => container.read(hiddifyCoreServiceProvider).init()));'''
+replace_once("lib/bootstrap.dart",
+             '  await _safeInit("hiddify-core", () => container.read(hiddifyCoreServiceProvider).init());',
+             BOOTSTRAP_DEFERRED_CORE)
+
+print("== v1.0.10: smaller APK — split debug info out of libapp.so ==")
+# The 132 MB sing-box core dominates the APK and cannot shrink from here.
+# What can: Dart debug symbols leave libapp.so with split-debug-info (the
+# symbols land in build/symbols, which the workflow does NOT upload — see
+# the report; Sentry stack traces lose function names until that dir is
+# archived). No --obfuscate: renaming would break the symbolication the
+# crash reports still get from the unstripped names. R8/minify is NOT
+# enabled: no ProGuard rules exist in the project and the gRPC/reflection
+# breakage risk outweighs the small dex saving.
+# The dart-define line is shared by five build targets (apk, aab, windows,
+# macos, linux); anchor on the apk-only --build-target-platform line above it.
+replace_once("Makefile",
+             "  --build-target-platform=android-arm,android-arm64,android-x64 \\\n\t  --build-dart-define=sentry_dsn=$(SENTRY_DSN) --build-dart-define=commit=$(APP_COMMIT)",
+             "  --build-target-platform=android-arm,android-arm64,android-x64 \\\n\t  --build-dart-define=sentry_dsn=$(SENTRY_DSN) --build-dart-define=commit=$(APP_COMMIT) --flutter-build-args split-debug-info=build/symbols")
 
 print("== post-checks ==")
 left = []
