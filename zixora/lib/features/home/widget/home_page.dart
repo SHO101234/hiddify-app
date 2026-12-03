@@ -6,7 +6,10 @@ import 'package:hiddify/features/home/widget/connection_button.dart';
 import 'package:hiddify/features/home/widget/connection_stats_card.dart';
 import 'package:hiddify/features/home/widget/server_card.dart';
 import 'package:hiddify/features/home/widget/world_map_panel.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/renew/renew_packages.dart';
+import 'package:hiddify/features/renew/widget/renew_sheet.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// Zixora Premium home, redesigned from the sample the user picked:
@@ -23,6 +26,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// way stock Hiddify puts the profile at the top — one tap to the
 /// profiles page (or straight to the add sheet when there is no
 /// subscription yet). The button block sits a little lower than before.
+///
+/// v1.0.7: when the active subscription expires within 7 days, a Renew
+/// card appears under the profile row. Renew also lives on the Support
+/// tab at all times.
 class HomePage extends HookConsumerWidget {
   const HomePage({super.key});
 
@@ -32,6 +39,15 @@ class HomePage extends HookConsumerWidget {
     // the card hides rather than flashing for users who have a profile.
     final noProfile = ref.watch(hasAnyProfileProvider).value == false;
     final activeProfile = ref.watch(activeProfileProvider).valueOrNull;
+    // The active subscription's expiry, when the core knows it (remote
+    // profiles carry subInfo; local ones do not).
+    final expire = switch (activeProfile) {
+      RemoteProfileEntity(:final subInfo) => subInfo?.expire,
+      _ => null,
+    };
+    // Warm the Renew packages at launch, so the sheet opens with the
+    // remote list already in hand instead of fetching on first tap.
+    ref.watch(renewPackagesProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -73,6 +89,21 @@ class HomePage extends HookConsumerWidget {
                     onTap: () => context.pushNamed('profiles'),
                   ),
                 ),
+              if (expire != null && expire.difference(DateTime.now()) <= const Duration(days: 7))
+                Card(
+                  margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.schedule_rounded),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(_expiryText(expire), style: Theme.of(context).textTheme.titleMedium)),
+                        FilledButton(onPressed: () => showRenewSheet(context), child: const Text('Renew')),
+                      ],
+                    ),
+                  ),
+                ),
               // The button block sits a little lower than before.
               const SizedBox(height: 28),
               const Center(child: ConnectionButton()),
@@ -88,4 +119,14 @@ class HomePage extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// "Subscription expires in 3 days" / "today" / "expired" — whole days
+/// from now to the expiry moment.
+String _expiryText(DateTime expire) {
+  final days = expire.difference(DateTime.now()).inDays;
+  if (days < 0) return 'Subscription expired';
+  if (days == 0) return 'Subscription expires today';
+  if (days == 1) return 'Subscription expires in 1 day';
+  return 'Subscription expires in $days days';
 }
