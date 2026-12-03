@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.6 (user verdict on 1.0.5: light-green button, live speed gauge) ==")
-# versionCode 50922: one above v1.0.5's 50921, so this installs as an
+print("== version: Zixora Premium 1.0.7 (speed-test fix + Renew button) ==")
+# versionCode 50923: one above v1.0.6's 50922, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.6+50922.
-# The header will show "1.0.6".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.7+50923.
+# The header will show "1.0.7".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.6+50922")
+             "version: 1.0.7+50923")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -258,6 +258,9 @@ for _src, _dst in [
     ("zixora/lib/features/home/widget/connected_timer.dart", "lib/features/home/widget/connected_timer.dart"),
     ("zixora/lib/features/support/widget/support_page.dart", "lib/features/support/widget/support_page.dart"),
     ("zixora/lib/features/speed/widget/speed_page.dart", "lib/features/speed/widget/speed_page.dart"),
+    # v1.0.7: Renew (packages provider + bottom sheet).
+    ("zixora/lib/features/renew/renew_packages.dart", "lib/features/renew/renew_packages.dart"),
+    ("zixora/lib/features/renew/widget/renew_sheet.dart", "lib/features/renew/widget/renew_sheet.dart"),
 ]:
     _s, _d = Path(_src), Path(_dst)
     if not _s.exists():
