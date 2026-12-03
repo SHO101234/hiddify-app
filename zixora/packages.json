@@ -1,0 +1,25 @@
+{
+  "packages": [
+    {
+      "name": "Basic",
+      "data": "120 GB",
+      "devices": 1,
+      "duration": "1 Month",
+      "priceKs": 5000
+    },
+    {
+      "name": "Standard",
+      "data": "250 GB",
+      "devices": 1,
+      "duration": "1 Month",
+      "priceKs": 8000
+    },
+    {
+      "name": "Unlimited",
+      "data": "Unlimited",
+      "devices": 1,
+      "duration": "1 Month",
+      "priceKs": 15000
+    }
+  ]
+}
