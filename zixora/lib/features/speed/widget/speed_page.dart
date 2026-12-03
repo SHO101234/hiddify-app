@@ -28,6 +28,17 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// moves — the old test only ever showed the final number. The longer
 /// phases are what make the dial visibly work while it tests.
 ///
+/// v1.0.7: the result of each phase is the CORE's own stored speed
+/// (server.downloadSpeed/uploadSpeed), re-read fresh after the phase's
+/// test calls finish. v1.0.6 computed bytes/wall-time itself, assuming
+/// each speedTest call moves exactly the requested 10 MB — the core's
+/// calls return near-instantly without moving that data, so the division
+/// exploded to 7.6/11.6 Gbps on a 20–30 Mbps line. That app-side
+/// assumption is gone entirely: the core's measurement is the result,
+/// and 0/unset shows '—'. This is not a hidden core bug (upstream
+/// AGENTS.md forbids hiding one): the app assumed something the core
+/// never guaranteed, and the fix uses the core's own measurement.
+///
 /// The gauge is Ookla's own scale: fixed 0–1000 Mbps on a log scale, with
 /// tick marks at 0 / 5 / 10 / 50 / 100 / 250 / 500 / 750 / 1000 and a
 /// cyan-to-blue arc. (v1.0.4 used an adaptive linear scale; the fixed log
@@ -119,9 +130,10 @@ class ZixoraSpeedPage extends HookConsumerWidget {
     final liveMbps = useState(0.0);
     // The ping measured by this test, in ms (0 = not measured yet).
     final pingMs = useState(0);
-    // The phase averages (Mbit/s), computed from bytes actually moved
-    // over the phase's wall time — shown as the result once a phase ends.
-    // 0 = no finished phase yet; the core's stored speed is used then.
+    // The phase results (Mbit/s): the core's stored speed after this
+    // test's phase, re-read fresh (see readCoreSpeedAfterPhase below).
+    // 0 = no finished phase yet; the core's stored speed from an earlier
+    // test is used then.
     final downResult = useState(0.0);
     final upResult = useState(0.0);
     // The newest stats sample; the 200 ms timer eases liveMbps towards it.
@@ -180,7 +192,7 @@ class ZixoraSpeedPage extends HookConsumerWidget {
     final delayValid = ConnectionConst.isValidDelay(delay);
     final pingShown = pingMs.value > 0 ? pingMs.value : (delayValid ? delay : 0);
     // While testing, the column of the running phase shows the live value;
-    // otherwise a column shows this test's phase average when it has one,
+    // otherwise a column shows this test's phase result when it has one,
     // falling back to the core's stored speed from an earlier test.
     final downValue = testing.value && phase.value == 'download'
         ? liveMbps.value
@@ -229,11 +241,12 @@ class ZixoraSpeedPage extends HookConsumerWidget {
 
       // One phase (download or upload): 10 MB chunks back to back until
       // the phase has run at least [_minPhaseSeconds] or [_maxPhaseBytes]
-      // is spent. Returns the phase average in Mbit/s — chunks actually
-      // moved × 10 MB over the phase's wall time — never the core's
-      // stored per-call speed, so the shown result is this test's own
-      // measurement. A failed chunk ends the phase (toast already shown).
-      Future<double> runPhase(bool download) async {
+      // is spent. The chunks refresh the core's own speed measurement and
+      // keep the gauge moving; the result itself is read from the core
+      // afterwards (see readCoreSpeedAfterPhase) — never computed here
+      // from assumed bytes over wall time (v1.0.6's 7.6 Gbps bug).
+      // A failed chunk ends the phase (toast already shown).
+      Future<void> runPhase(bool download) async {
         var phaseBytes = 0;
         final phaseStart = DateTime.now();
         while (true) {
@@ -251,8 +264,32 @@ class ZixoraSpeedPage extends HookConsumerWidget {
             break;
           }
         }
-        final phaseSeconds = DateTime.now().difference(phaseStart).inMilliseconds / 1000;
-        return phaseSeconds > 0 ? phaseBytes * 8 / phaseSeconds / 1e6 : 0.0;
+      }
+
+      // The core's stored speed for the phase that just ran, re-read
+      // fresh from the active proxy. The core pushes the new speed over
+      // its outbound-list stream, which can lag the last test call's
+      // return, so this waits briefly for the settled value (test flag
+      // clear and a positive speed); on timeout it returns whatever the
+      // core holds now, clamped to 0 — shown as '—', never a stale or
+      // invented number.
+      Future<double> readCoreSpeedAfterPhase(bool download) async {
+        double readSpeed() {
+          final s = ref.read(activeProxyNotifierProvider).valueOrNull;
+          if (s == null) return 0;
+          final bytes = (download ? s.downloadSpeed : s.uploadSpeed).toInt();
+          final mbps = bytes * 8 / 1e6;
+          return mbps > 0 ? mbps : 0;
+        }
+
+        final deadline = DateTime.now().add(const Duration(seconds: 3));
+        while (DateTime.now().isBefore(deadline)) {
+          final s = ref.read(activeProxyNotifierProvider).valueOrNull;
+          final testing = s != null && (download ? s.downloadTesting : s.uploadTesting);
+          if (!testing && readSpeed() > 0) return readSpeed();
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
+        return readSpeed();
       }
 
       try {
@@ -270,10 +307,12 @@ class ZixoraSpeedPage extends HookConsumerWidget {
             : (ConnectionConst.isValidDelay(delayNow) ? delayNow : sw.elapsedMilliseconds);
 
         phase.value = 'download';
-        downResult.value = await runPhase(true);
+        await runPhase(true);
+        downResult.value = await readCoreSpeedAfterPhase(true);
         if (ref.read(activeProxyNotifierProvider).valueOrNull == null) return;
         phase.value = 'upload';
-        upResult.value = await runPhase(false);
+        await runPhase(false);
+        upResult.value = await readCoreSpeedAfterPhase(false);
       } finally {
         testing.value = false;
         phase.value = '';
