@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.5 (user verdict on 1.0.4: Speed tab to look like Ookla) ==")
-# versionCode 50921: one above v1.0.4's 50920, so this installs as an
+print("== version: Zixora Premium 1.0.6 (user verdict on 1.0.5: light-green button, live speed gauge) ==")
+# versionCode 50922: one above v1.0.5's 50921, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.5+50921.
-# The header will show "1.0.5".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.6+50922.
+# The header will show "1.0.6".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.5+50921")
+             "version: 1.0.6+50922")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -913,6 +913,68 @@ replace_once("lib/core/theme/app_theme.dart",
       extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
     );
   }''')
+
+print("== v1.0.6: connected button light green, Z + rim only (user verdict on 1.0.5) ==")
+# The user, on-device: the white sheen rect in _connected reads as a
+# lighter square panel inside the Z on the dark-green disc — remove it.
+# And the whole button must not be green: only the Z and the circle's rim
+# are green, in a LIGHT green, not the dark/bright green of v1.0.5.
+# So: the dark-green disc fill and the halo rings go away (the normal
+# theme disc shows instead), the logoSpace sheen block goes away, the Z
+# becomes light green 0xFF81C784, the rim is the same light green, and
+# the "Connected" text + timer use one step deeper (0xFF66BB6A) so small
+# text still reads on the white theme. The theme's connectedColor is
+# NOT changed: the health sheet / proxy card / delay indicator keep it.
+# Idle / connecting / waiting are untouched, as are the map marker and
+# the server-card ping text. (The timer itself is the overlay
+# connected_timer.dart, already 0xFF66BB6A; the label below is here.)
+replace_once("lib/features/home/widget/connection_button.dart",
+             "        _Look.connected => buttonTheme.connectedColor!,",
+             "        _Look.connected => const Color(0xFF81C784),")
+# The "Connected" label under the button: light green, same family as
+# the Z (0xFF66BB6A — 0xFF81C784 is too faint for small text on white).
+replace_once("lib/features/home/widget/connection_button.dart",
+             "                color: look == _Look.connected ? theme.extension<ConnectionButtonTheme>()!.connectedColor : null,",
+             "                color: look == _Look.connected ? const Color(0xFF66BB6A) : null,")
+CONNECTED_LIGHT_GREEN = '''/// Connected, light green on the Z and the rim only.
+///
+/// v1.0.6 supersedes the v1.0.5 all-green button (the user asked for
+/// light green, and only the Z and the rim — not the whole button).
+/// The disc is the normal theme disc, the rim is light green
+/// 0xFF81C784, and the Z is the same light green (set in
+/// connection_button.dart). No halo, no dark-green fill, and no white
+/// sheen rect: that rect read as a lighter square panel inside the Z.
+/// The logo's settle/breathe stays as it was.
+void _connected(_Ctx x) {
+  final s = x.f.since;
+  final t = x.p.traffic;
+
+  x.disc();
+  // the rim, light green — the only green on the button besides the Z
+  x.ring(x.r - .5, const Color(0xFF81C784), 1.6);
+
+  // the bars settle with a spring, then breathe in a slow wave, a little taller with more traffic,
+  // and the dot floats; a button that stands still keeps them at rest
+  final alive = _easeInOut((s - 1.2) / 1.2);
+  final motion = x.p.simple ? 0.0 : alive;
+  final h = [for (var b = 0; b < 3; b++) .75 + .25 * _spring(s * 1.1 - b * .12)];
+  double breathe(int bar) => 1 - motion * (.035 * _osc(x.f.time, 3.2, -bar * .12) - .03 * t.total);
+  final stem = h[2] * breathe(2);
+  x.logo(
+    parts: [
+      _Part(scaleY: h[0] * breathe(0)),
+      _Part(scaleY: h[1] * breathe(1)),
+      _Part(scaleY: stem),
+      _Part(dy: (1 - stem) * 35.2 - 1.2 * motion * _osc(x.f.time, 2.6)),
+    ],
+  );
+  x.star(x.toPx(const Offset(67, -2)), 6 * _bump((s - .5) / .9));
+  if (alive <= 0 || !x.p.drawLogo) return;
+}'''
+replace_span("lib/features/home/widget/eclipse_button_painter.dart",
+             "void _connected(_Ctx x) {",
+             "        ).createShader(band),\n    );\n  });\n}",
+             CONNECTED_LIGHT_GREEN)
 
 print("== post-checks ==")
 left = []
