@@ -65,6 +65,13 @@ class _PackageCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
+      // Zixora: the cards sat on the dark navy sheet with almost no separation.
+      // A mid-blue border (a colour different from the sheet background) makes
+      // each package read as a separate card at a glance.
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0xFF6F96D1), width: 1.5),
+      ),
       child: ListTile(
         title: Text(pkg.name, style: theme.textTheme.titleMedium),
         subtitle: Text('${pkg.data} • ${_devicesText(pkg.devices)} • ${pkg.duration}'),
