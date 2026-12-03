@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.8 (Ookla WebView speed test) ==")
-# versionCode 50924: one above v1.0.7's 50923, so this installs as an
+print("== version: Zixora Premium 1.0.9 (custom in-app speed test) ==")
+# versionCode 50925: one above v1.0.8's 50924, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.8+50924.
-# The header will show "1.0.8".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.9+50925.
+# The header will show "1.0.9".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.8+50924")
+             "version: 1.0.9+50925")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -298,15 +298,20 @@ print("== expiry notification: scheduled reminder on the expiry day ==")
 # flutter_local_notifications 22.x needs Flutter >= 3.38.1 (CI uses 3.38.x);
 # timezone is a direct dep per the plugin's lint rule. No manifest change:
 # POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED are already declared.
-# v1.0.8: the Speed tab embeds the real Ookla site (webview_flutter)
+# v1.0.8: the Speed tab embedded a real speed-test site (webview_flutter)
 # instead of the built-in test — the core's speedTest calls never
 # transferred the requested bytes, so no in-app test could show real
 # numbers (v1.0.6's 7.6 Gbps, v1.0.7's still-wrong stored speed). The
-# WebView runs Ookla's own test through the tunnel, so the result is
-# the VPN speed. No manifest change: INTERNET is already declared.
+# WebView ran the test through the tunnel, so the result was the VPN
+# speed. No manifest change: INTERNET is already declared.
+# v1.0.9: Ookla refused to load inside the WebView on-device
+# (2026-12-03), so the tab is now our own speed test — the app moves
+# real bytes over plain HTTP through the tunnel and measures bytes ÷
+# elapsed itself, with no WebView and no third-party site. webview_flutter
+# is dropped: nothing else in the overlay uses it (verified by grep).
 replace_once("pubspec.yaml",
              "  shared_preferences: ^2.5.2",
-             "  shared_preferences: ^2.5.2\n  flutter_local_notifications: ^22.0.0\n  timezone: ^0.11.0\n  webview_flutter: ^4.13.0")
+             "  shared_preferences: ^2.5.2\n  flutter_local_notifications: ^22.0.0\n  timezone: ^0.11.0")
 # New overlay Dart file -> lib/.
 _src = Path("zixora/lib/core/notification/expiry_reminder_service.dart")
 if not _src.exists():
@@ -348,6 +353,25 @@ replace_once("lib/features/crash_report/widget/crash_report_dialog.dart",
 replace_once("lib/features/profile/add/phone_import/phone_import_page.dart",
              '<span class="word">Hiddify</span>',
              '<span class="word">Zixora Premium</span>')
+# Phone/TV import web page brand logo: the inline SVG next to the wordmark
+# was still Hiddify's H mark. Same 64x64 space, white fill, using the
+# traced Z paths (same geometry as the connect button).
+Z_LOGO_SVG = """/// The Zixora Z mark, in white for its tile.
+final _logo = [
+  '<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#fff">',
+  '<path d="M4.7 4.4 L27.6 4.4 L23.2 16.0 L8.8 15.6 Z"/>',
+  '<path d="M32.4 5.3 L50.2 15.6 L31.1 54.5 L6.0 54.3 Z"/>',
+  '<path d="M40.8 43.2 L54.1 42.9 L59.6 54.3 L35.5 54.3 Z"/>',
+  '</g></svg>',
+].join();"""
+replace_span("lib/features/profile/add/phone_import/phone_import_page.dart",
+             "/// The Hiddify mark (assets/images/logo.svg), in white for its tile.\nfinal _logo = [",
+             "'</g></svg>',\n].join();",
+             Z_LOGO_SVG)
+# Same page, doc comment above the page class still names the old mark.
+replace_once("lib/features/profile/add/phone_import/phone_import_page.dart",
+             "/// The page a phone opens: the Hiddify mark, then a guide of four steps,",
+             "/// The page a phone opens: the Zixora Z mark, then a guide of four steps,")
 
 print("== translations (slang JSON sources; generated .g.dart files regenerate in CI) ==")
 total = 0
