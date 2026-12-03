@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -41,7 +40,12 @@ class ConnectedTimer extends HookConsumerWidget {
       child: Text(
         _format(d),
         style: theme.textTheme.titleMedium?.copyWith(
-          color: theme.extension<ConnectionButtonTheme>()!.connectedColor!,
+          // v1.0.6: the connected state is light green now, like the Z.
+          // The Z's 0xFF81C784 is too faint for small text on the white
+          // theme, so the timer uses one step deeper in the same
+          // light-green family (0xFF66BB6A) — still light green, and
+          // readable on white and on the dark themes alike.
+          color: const Color(0xFF66BB6A),
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
