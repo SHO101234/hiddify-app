@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:fpdart/fpdart.dart' show unit;
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
@@ -22,8 +21,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// dot ratings, a big circular gauge, and the server at the bottom.
 ///
 /// The numbers are REAL, measured by the core through the tunnel: a real
-/// ping (the core's url test) first, then downloadTest / uploadTest of
-/// 10 MB each, with the gauge following the core's stats stream live.
+/// ping (the core's url test) first, then download / upload in 10 MB
+/// chunks until each phase has run at least ~6 s (or 50 MB is spent), with
+/// the gauge following the core's stats stream live. A single 10 MB chunk
+/// lasts ~1 s at 75 Mbps, so one call alone is over before the needle
+/// moves — the old test only ever showed the final number. The longer
+/// phases are what make the dial visibly work while it tests.
 ///
 /// The gauge is Ookla's own scale: fixed 0–1000 Mbps on a log scale, with
 /// tick marks at 0 / 5 / 10 / 50 / 100 / 250 / 500 / 750 / 1000 and a
@@ -44,7 +47,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 class ZixoraSpeedPage extends HookConsumerWidget {
   const ZixoraSpeedPage({super.key});
 
-  static const _testBytes = 10 << 20;
+  /// One test chunk. A phase runs chunks back to back until it has lasted
+  /// at least [_minPhaseSeconds] — long enough to watch the dial move —
+  /// or [_maxPhaseBytes] is spent, so a very fast connection does not
+  /// burn hundreds of megabytes. On the user's 20–30 Mbps lines a phase
+  /// is ~6–8 s; at 75 Mbps it is ~5 s (byte cap), still watchable.
+  static const _chunkBytes = 10 << 20;
+  static const _minPhaseSeconds = 6;
+  static const _maxPhaseBytes = 50 << 20;
 
   /// Where a speed sits on the dial: log scale, so low speeds stay readable.
   static double _dialFraction(double mbps) {
@@ -109,24 +119,50 @@ class ZixoraSpeedPage extends HookConsumerWidget {
     final liveMbps = useState(0.0);
     // The ping measured by this test, in ms (0 = not measured yet).
     final pingMs = useState(0);
+    // The phase averages (Mbit/s), computed from bytes actually moved
+    // over the phase's wall time — shown as the result once a phase ends.
+    // 0 = no finished phase yet; the core's stored speed is used then.
+    final downResult = useState(0.0);
+    final upResult = useState(0.0);
     // The newest stats sample; the 200 ms timer eases liveMbps towards it.
     final targetRef = useRef(0.0);
+    // The last cumulative totals seen, for the live-rate sampler below.
+    final prevTotalsRef = useRef<(int, int, DateTime)?>(null);
 
-    // The core's stats stream, once a second: downlink while downloading,
-    // uplink while uploading. Outside a test it is ignored.
+    // The core's stats stream, once a second. The live rate is derived
+    // here from the cumulative totals (fields 8/9), NOT from the
+    // stream's own per-second rate fields (6/7): on-device those do not
+    // track real throughput — the Home card stays at KB/s on a 20 Mbps
+    // line, and this gauge did not move live either. Same root cause.
+    // Totals over real elapsed time are the true measured throughput.
     final stats = ref.watch(statsNotifierProvider).valueOrNull;
-    final downlink = stats?.downlink.toInt() ?? 0;
-    final uplink = stats?.uplink.toInt() ?? 0;
+    final downTotal = stats?.downlinkTotal.toInt() ?? 0;
+    final upTotal = stats?.uplinkTotal.toInt() ?? 0;
     useEffect(() {
       if (!testing.value) return null;
-      final current = switch (phase.value) {
-        'download' => downlink * 8 / 1e6,
-        'upload' => uplink * 8 / 1e6,
-        _ => 0.0,
-      };
-      targetRef.value = current;
+      final now = DateTime.now();
+      final prev = prevTotalsRef.value;
+      if (prev != null) {
+        final dt = now.difference(prev.$3).inMilliseconds / 1000;
+        if (dt > 0) {
+          final dDown = downTotal - prev.$1;
+          final dUp = upTotal - prev.$2;
+          // Counters reset on reconnect: a negative delta re-baselines
+          // instead of showing a negative rate.
+          final current = switch (phase.value) {
+            'download' => dDown >= 0 ? dDown / dt * 8 / 1e6 : 0.0,
+            'upload' => dUp >= 0 ? dUp / dt * 8 / 1e6 : 0.0,
+            _ => 0.0,
+          };
+          // Between 10 MB chunks the tunnel is briefly idle and a sample
+          // can read 0; holding the last rate keeps the needle from
+          // crashing to zero between chunks.
+          if (current > 0) targetRef.value = current;
+        }
+      }
+      prevTotalsRef.value = (downTotal, upTotal, now);
       return null;
-    }, [downlink, uplink, testing.value, phase.value]);
+    }, [downTotal, upTotal, testing.value, phase.value]);
 
     useEffect(() {
       if (!testing.value) return null;
@@ -144,10 +180,15 @@ class ZixoraSpeedPage extends HookConsumerWidget {
     final delayValid = ConnectionConst.isValidDelay(delay);
     final pingShown = pingMs.value > 0 ? pingMs.value : (delayValid ? delay : 0);
     // While testing, the column of the running phase shows the live value;
-    // the other column and the idle gauge show the last finished result.
-    final downValue = testing.value && phase.value == 'download' ? liveMbps.value : downMbps;
-    final upValue = testing.value && phase.value == 'upload' ? liveMbps.value : upMbps;
-    final displayMbps = testing.value ? liveMbps.value : downMbps;
+    // otherwise a column shows this test's phase average when it has one,
+    // falling back to the core's stored speed from an earlier test.
+    final downValue = testing.value && phase.value == 'download'
+        ? liveMbps.value
+        : (downResult.value > 0 ? downResult.value : downMbps);
+    final upValue = testing.value && phase.value == 'upload'
+        ? liveMbps.value
+        : (upResult.value > 0 ? upResult.value : upMbps);
+    final displayMbps = testing.value ? liveMbps.value : (downResult.value > 0 ? downResult.value : downMbps);
 
     // The server this test runs through: country + server name, never the
     // selector tag ("balance") — the tag names the group, not the server.
@@ -178,41 +219,65 @@ class ZixoraSpeedPage extends HookConsumerWidget {
       liveMbps.value = 0;
       pingMs.value = 0;
       targetRef.value = 0;
+      downResult.value = 0;
+      upResult.value = 0;
+      prevTotalsRef.value = null;
       final repo = ref.read(proxyRepositoryProvider);
       void fail() {
         ref.read(inAppNotificationControllerProvider).showErrorToast(t.pages.proxies.upload.failed);
       }
 
-      // Ping first: the core's url test on the main group, timed. (The
-      // notifier throttles url tests to one a second: if this call is
-      // dropped as a repeat, its wall time is ~0 and the core's last
-      // measured delay is used instead.)
-      phase.value = 'ping';
-      final sw = Stopwatch()..start();
-      await ref.read(activeProxyNotifierProvider.notifier).urlTest("");
-      sw.stop();
-      final delayNow = ref.read(activeProxyNotifierProvider).valueOrNull?.urlTestDelay ?? 0;
-      pingMs.value = sw.elapsedMilliseconds >= 2
-          ? sw.elapsedMilliseconds
-          : (ConnectionConst.isValidDelay(delayNow) ? delayNow : sw.elapsedMilliseconds);
+      // One phase (download or upload): 10 MB chunks back to back until
+      // the phase has run at least [_minPhaseSeconds] or [_maxPhaseBytes]
+      // is spent. Returns the phase average in Mbit/s — chunks actually
+      // moved × 10 MB over the phase's wall time — never the core's
+      // stored per-call speed, so the shown result is this test's own
+      // measurement. A failed chunk ends the phase (toast already shown).
+      Future<double> runPhase(bool download) async {
+        var phaseBytes = 0;
+        final phaseStart = DateTime.now();
+        while (true) {
+          final phaseElapsed = DateTime.now().difference(phaseStart);
+          if (phaseElapsed >= const Duration(seconds: _minPhaseSeconds) || phaseBytes >= _maxPhaseBytes) {
+            break;
+          }
+          final result = download
+              ? await repo.downloadTest("", _chunkBytes).run()
+              : await repo.uploadTest("", _chunkBytes).run();
+          if (result.isRight()) {
+            phaseBytes += _chunkBytes;
+          } else {
+            fail();
+            break;
+          }
+        }
+        final phaseSeconds = DateTime.now().difference(phaseStart).inMilliseconds / 1000;
+        return phaseSeconds > 0 ? phaseBytes * 8 / phaseSeconds / 1e6 : 0.0;
+      }
 
-      phase.value = 'download';
-      await repo.downloadTest("", _testBytes).getOrElse((_) {
-        fail();
-        return unit;
-      }).run();
-      if (ref.read(activeProxyNotifierProvider).valueOrNull == null) {
+      try {
+        // Ping first: the core's url test on the main group, timed. (The
+        // notifier throttles url tests to one a second: if this call is
+        // dropped as a repeat, its wall time is ~0 and the core's last
+        // measured delay is used instead.)
+        phase.value = 'ping';
+        final sw = Stopwatch()..start();
+        await ref.read(activeProxyNotifierProvider.notifier).urlTest("");
+        sw.stop();
+        final delayNow = ref.read(activeProxyNotifierProvider).valueOrNull?.urlTestDelay ?? 0;
+        pingMs.value = sw.elapsedMilliseconds >= 2
+            ? sw.elapsedMilliseconds
+            : (ConnectionConst.isValidDelay(delayNow) ? delayNow : sw.elapsedMilliseconds);
+
+        phase.value = 'download';
+        downResult.value = await runPhase(true);
+        if (ref.read(activeProxyNotifierProvider).valueOrNull == null) return;
+        phase.value = 'upload';
+        upResult.value = await runPhase(false);
+      } finally {
         testing.value = false;
         phase.value = '';
-        return;
       }
-      phase.value = 'upload';
-      await repo.uploadTest("", _testBytes).getOrElse((_) {
-        fail();
-        return unit;
-      }).run();
-      testing.value = false;
-      phase.value = '';
     }
 
     return Scaffold(
