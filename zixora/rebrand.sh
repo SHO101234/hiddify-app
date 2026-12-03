@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.3 (home redesign; 1.0.2 was the connect-button colours) ==")
-# versionCode 50919: one above v1.0.2's 50918, so this installs as an
+print("== version: Zixora Premium 1.0.4 (user verdict on 1.0.3: subscription entry, live speed test, colourful map, blue halo button) ==")
+# versionCode 50920: one above v1.0.3's 50919, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.3+50919.
-# The header will show "1.0.3".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.4+50920.
+# The header will show "1.0.4".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.3+50919")
+             "version: 1.0.4+50920")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -164,9 +164,7 @@ Z_LOGO_CLASS = '''abstract final class _HiLogo {
     'M32.4 5.3 L50.2 15.6 L31.1 54.5 L6.0 54.3 Z',
   );
 
-  static final stem = _svgPath(
-    'M40.8 43.2 L54.1 42.9 L59.6 54.3 L35.5 54.3 Z',
-  );
+  static final stem = _svgPath('M40.8 43.2 L54.1 42.9 L59.6 54.3 L35.5 54.3 Z');
 
   static final all = Path.combine(PathOperation.union, h, stem);
 
@@ -399,6 +397,292 @@ print("  copied zixora/drawable/android12splash.xml -> res/drawable/android12spl
 # Flutter splash logo (desktop splash widget).
 shutil.copyfile("zixora/logo.png", "assets/images/zixora_logo.png")
 print("  copied zixora/logo.png -> assets/images/zixora_logo.png")
+
+print("== v1.0.4 (user verdict on 1.0.3, 2026-12-03) ==")
+# (1) Subscription entry: the redesign removed the Profiles tab, so a fresh
+# install had no way to add a key. Settings gets a top-level Subscription
+# tile opening the profiles page (nested under Settings on mobile; the
+# desktop rail keeps its own top-level profiles route), and Home offers
+# "Add subscription" while no profile exists. The connect flow is untouched.
+# The add sheet offers QR code scan FIRST, then Clipboard, then a local
+# file, then manual entry — matching the first app's Config "+" menu shape.
+# Hiddify has no per-protocol manual entries (VMess/VLESS/...): Manually is
+# one name+URL form, and stays that way.
+# (2) Speed test feels real, like Ookla: live gauge from the core stats
+# stream during the test, a real ping phase, server as country + name,
+# adaptive gauge scale. (The new speed_page.dart is copied by the v1.0.3
+# section above, from the overlay.)
+# (3) Colourful world map: the grey asset is colourised by landmass (see
+# zixora/images/colourise_map.py) — same 2550x1208, same coastlines, so the
+# marker projection is untouched. (The new world_map_panel.dart, without
+# the srcIn tint that would flatten the colours, is copied above too.)
+# (4) Connect button: the Z goes back to blue, the green ripple ring and
+# the amber sun + blue plasma glows go away — no rays at all — and the
+# whole button glows blue instead. The "Connected" text stays green.
+# (f) "Connected" was on Home twice: the top status header is gone (the
+# new home_page.dart, copied above, has no header) and the "Connected"
+# under the button turns green.
+# (g) Theme moves out of General to a top-level Settings entry.
+# (h) Bottom nav: "Customer Service" wrapped to two lines and read as
+# slanted next to the one-line labels — it is "Support" now, one line,
+# same style as the others. (The Support page's own title stays
+# "Customer Service"; the About page's Customer Service row is untouched.)
+
+print("== v1.0.4: connected Z back to blue (reverts the v1.0.3 green) ==")
+# The theme's connectedColor stays green for the health sheet / proxy card /
+# delay indicator — only the button Z changes. Degraded amber and
+# hop-pending 0xFF455FE9 are untouched.
+replace_once("lib/features/home/widget/connection_button.dart",
+             "        _Look.connected => buttonTheme.connectedColor!,",
+             "        _Look.connected => const Color(0xFF334DAE),")
+# The "Connected" under the button: green when connected (the header above
+# the button is gone, so this is the only status label on Home).
+replace_once("lib/features/home/widget/connection_button.dart",
+             "            AnimatedText(label, style: theme.textTheme.titleMedium),",
+             "            AnimatedText(\n              label,\n              style: theme.textTheme.titleMedium?.copyWith(\n                color: look == _Look.connected ? theme.extension<ConnectionButtonTheme>()!.connectedColor : null,\n              ),\n            ),")
+
+print("== v1.0.4: connected button glows blue, no rays ==")
+# The whole _connected look: the sun/plasma glows, the ripple ring and the
+# traffic-coloured edge ring go away; a soft blue halo round the entire
+# disc, gently pulsing, with the disc slightly lit, takes their place. The
+# logo's settle/breathe/shine stays as it was. _Light is no longer called
+# from here (its mesh machinery stays, for the button body).
+CONNECTED_HALO = '''/// Connected, without Hiddify's eclipse: the whole button glows blue.
+///
+/// A soft blue halo ring round the entire disc, gently pulsing, with the
+/// disc itself slightly lit. No sun, no plasma, no rays, no ripple ring:
+/// the traffic no longer paints light round the button.
+void _connected(_Ctx x) {
+  final s = x.f.since;
+  final t = x.p.traffic;
+
+  // the halo: layered soft rings in Zixora blue, pulsing slowly on the
+  // button's clock (frozen while the button stands still), a little
+  // brighter while traffic flows
+  final pulse = .5 + .5 * math.sin(x.f.time * 2 * math.pi / 2.4);
+  final outer = .10 + .06 * pulse + .04 * t.total;
+  final mid = .18 + .10 * pulse + .06 * t.total;
+  final edge = .45 + .15 * pulse;
+  x.c.drawCircle(
+    x.center,
+    x.r + 14,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 16
+      ..color = _alpha(const Color(0xFF334DAE), outer),
+  );
+  x.c.drawCircle(
+    x.center,
+    x.r + 6,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..color = _alpha(const Color(0xFF334DAE), mid),
+  );
+  x.disc();
+  // the disc itself, slightly lit in blue, and a thin bright edge where
+  // the halo meets it
+  x.c.drawCircle(x.center, x.r, Paint()..color = _alpha(const Color(0xFF334DAE), .05));
+  x.ring(x.r - .5, _alpha(const Color(0xFF334DAE), edge), 1.6);
+
+  // the bars settle with a spring, then breathe in a slow wave, a little taller with more traffic,
+  // and the dot floats; a button that stands still keeps them at rest
+  final alive = _easeInOut((s - 1.2) / 1.2);
+  final motion = x.p.simple ? 0.0 : alive;
+  final h = [for (var b = 0; b < 3; b++) .75 + .25 * _spring(s * 1.1 - b * .12)];
+  double breathe(int bar) => 1 - motion * (.035 * _osc(x.f.time, 3.2, -bar * .12) - .03 * t.total);
+  final stem = h[2] * breathe(2);
+  x.logo(
+    parts: [
+      _Part(scaleY: h[0] * breathe(0)),
+      _Part(scaleY: h[1] * breathe(1)),
+      _Part(scaleY: stem),
+      _Part(dy: (1 - stem) * 35.2 - 1.2 * motion * _osc(x.f.time, 2.6)),
+    ],
+  );
+  x.star(x.toPx(const Offset(67, -2)), 6 * _bump((s - .5) / .9));
+  if (alive <= 0 || !x.p.drawLogo) return;
+  x.logoSpace((c) {
+    // Both are white over the logo's box, and show only on the logo: the button under it is
+    // white already. So the box is clip enough, and far cheaper than the logo's outline.
+    c.clipRect(const Rect.fromLTRB(-2, -2, 66, 66));
+    // some depth: a little lighter at the top
+    c.drawRect(
+      const Rect.fromLTRB(-2, -2, 66, 66),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: .16 * alive),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(const Rect.fromLTRB(0, 0, 64, 64)),
+    );
+    // a faint shine every 6 s
+    final p = ((s - 1.5) % 6) / 1.6;
+    if (p <= 0 || p >= 1) return;
+    final cx = _lerp(-30, 94, _easeInOut(p));
+    c.translate(32, 32);
+    c.rotate(.35);
+    c.translate(-32, -32);
+    final band = Rect.fromLTWH(cx - 12, -30, 24, 124);
+    c.drawRect(
+      band,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: .28 * alive),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(band),
+    );
+  });
+}'''
+replace_span("lib/features/home/widget/eclipse_button_painter.dart",
+             "void _connected(_Ctx x) {",
+             "        ).createShader(band),\n    );\n  });\n}",
+             CONNECTED_HALO)
+
+print("== v1.0.4: flag placeholder is a globe, not '?' ==")
+# In the first seconds after connect the country is not resolved yet and the
+# flag slot showed a "?" circle. A neutral globe now, the real flag once it
+# resolves. FluentIcons was only used for that "?" — drop the import.
+replace_once("lib/features/proxy/active/ip_widget.dart",
+             "            ? Icon(FluentIcons.question_circle_20_regular, size: size)",
+             "            ? Icon(Icons.public, size: size, color: Theme.of(context).colorScheme.onSurfaceVariant)")
+replace_once("lib/features/proxy/active/ip_widget.dart",
+             "import 'package:fluentui_system_icons/fluentui_system_icons.dart';\n",
+             "")
+
+print("== v1.0.4: profiles page under Settings on mobile ==")
+# Mobile never has the top-level profiles branch (showProfilesAction is
+# always false there), so the name 'profiles' is free for this nested
+# route — same pattern as the nested logs/about routes below it. Desktop
+# keeps its own top-level profiles route and never sees this one.
+replace_once("lib/core/router/go_router/routing_config_notifier.dart",
+             "                    if (isMobileBreakpoint) ...[\n                      GoRoute(\n                        name: 'logs',",
+             "                    if (isMobileBreakpoint) ...[\n                      // Zixora v1.0.4: the Profiles tab is gone on mobile, so\n                      // the profiles page lives under Settings now.\n                      GoRoute(\n                        name: 'profiles',\n                        path: 'profiles',\n                        pageBuilder: (_, state) =>\n                            customTransition(TransitionType.slide, state.pageKey, const ProfilesPage()),\n                      ),\n                      GoRoute(\n                        name: 'logs',")
+
+# v1.0.3 put the speed/support imports after home_page, ahead of intro —
+# out of alphabetical order (info lint). Move them to their sorted place.
+replace_once("lib/core/router/go_router/routing_config_notifier.dart",
+             "import 'package:hiddify/features/home/widget/home_page.dart';\nimport 'package:hiddify/features/speed/widget/speed_page.dart';\nimport 'package:hiddify/features/support/widget/support_page.dart';",
+             "import 'package:hiddify/features/home/widget/home_page.dart';")
+replace_once("lib/core/router/go_router/routing_config_notifier.dart",
+             "import 'package:hiddify/features/settings/overview/settings_page.dart';",
+             "import 'package:hiddify/features/settings/overview/settings_page.dart';\nimport 'package:hiddify/features/speed/widget/speed_page.dart';\nimport 'package:hiddify/features/support/widget/support_page.dart';")
+
+print("== v1.0.4: Subscription + Theme at the top level of Settings ==")
+replace_once("lib/features/settings/overview/settings_page.dart",
+             "import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';",
+             "import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';\nimport 'package:hiddify/features/common/general_pref_tiles.dart';")
+replace_once("lib/features/settings/overview/settings_page.dart",
+             "          // TipCard(message: t.settings.experimentalMsg),\n          SettingsSection(\n            title: t.pages.settings.general.title,",
+             "          // TipCard(message: t.settings.experimentalMsg),\n          // Zixora v1.0.4: Subscription (add a key — paste or QR scan) and\n          // Theme sit at the top level now, not inside General.\n          SettingsSection(\n            title: 'Subscription',\n            icon: Icons.view_list_rounded,\n            namedLocation: context.namedLocation('profiles'),\n          ),\n          const ThemeModePrefTile(),\n          SettingsSection(\n            title: t.pages.settings.general.title,")
+# Theme out of General (it now lives at the top level of Settings).
+replace_once("lib/features/settings/overview/sections/general_page.dart",
+             "          const LocalePrefTile(),\n          const ThemeModePrefTile(),\n",
+             "          const LocalePrefTile(),\n")
+
+print("== v1.0.4: profiles page stays open with no profiles ==")
+# The page used to bounce home whenever the profile count hit zero — which
+# is also the state of a fresh install opening it to add its first key.
+# Bounce only on a real delete (true -> false); opening with none stays.
+replace_once("lib/features/profile/overview/profiles_page.dart",
+             "    ref.listen(hasAnyProfileProvider, (_, next) {\n      if (next.value == false) {\n        context.goNamed('home');\n      }\n    });",
+             "    // Zixora v1.0.4: only bounce home when a profile is DELETED\n    // (true -> false). A fresh install opens this page with no profiles\n    // at all, and must stay here to add one.\n    ref.listen(hasAnyProfileProvider, (previous, next) {\n      if (previous?.value == true && next.value == false) {\n        context.goNamed('home');\n      }\n    });")
+
+print("== v1.0.4: add-profile menu offers QR code first ==")
+# The add sheet's buttons were Clipboard, File, QR code (mobile only),
+# Manually. QR code moves first — the shape of the first app's Config "+"
+# menu — the rest keep their order. Desktop is unchanged (no QR block).
+FIX_BTNS_QR_FIRST = '''          if (!isDesktop && canScan) ...[
+            const Gap(AddProfileModalConst.fixBtnsGap),
+            FixBtn(
+              key: const ValueKey('add_by_qr_code_button'),
+              height: height,
+              title: t.common.qrCode,
+              icon: Icons.qr_code_scanner,
+              onTap: () async {
+                final cr = await ref.read(dialogNotifierProvider.notifier).showQrScanner();
+                if (cr == null) return;
+                ref.read(addProfileNotifierProvider.notifier).addClipboard(cr);
+              },
+            ),
+          ],
+          const Gap(AddProfileModalConst.fixBtnsGap),
+          FixBtn(
+            key: const ValueKey('add_from_clipboard_button'),
+            height: height,
+            title: t.common.clipboard,
+            icon: Icons.content_paste,
+            onTap: () async {
+              final cr = await Clipboard.getData(Clipboard.kTextPlain).then((value) => value?.text ?? '');
+              ref.read(addProfileNotifierProvider.notifier).addClipboard(cr);
+            },
+          ),
+          const Gap(AddProfileModalConst.fixBtnsGap),
+          FixBtn(
+            key: const ValueKey('add_from_file_button'),
+            height: height,
+            title: t.common.file,
+            icon: Icons.insert_drive_file,
+            onTap: () async {
+              final result = await pickProfileFile();
+              if (result == null) return;
+              final picked = result.files.single;
+              var bytes = picked.bytes;
+              if (bytes == null) {
+                final path = picked.path;
+                if (path == null) return;
+                final file = File(path);
+                if (!await file.exists()) return;
+                bytes = await file.readAsBytes();
+              }
+              final notifier = ref.read(addProfileNotifierProvider.notifier);
+              if (picked.extension?.toLowerCase() == 'zip') {
+                notifier.addArchive(bytes, name: picked.name.replaceFirst(RegExp(r'\\.zip$', caseSensitive: false), ''));
+              } else {
+                notifier.addClipboard(decodeTextBytes(bytes));
+              }
+            },
+          ),
+          const Gap(AddProfileModalConst.fixBtnsGap),
+          FixBtn(
+            key: const ValueKey('add_manually_button'),
+            height: height,
+            title: t.common.manually,
+            icon: Icons.add,
+            onTap: () {
+              ref.read(addProfilePageNotifierProvider.notifier).goManual();
+            },
+          ),'''
+replace_span("lib/features/profile/add/widgets/fix_btns.dart",
+             "          const Gap(AddProfileModalConst.fixBtnsGap),\n          FixBtn(\n            key: const ValueKey('add_from_clipboard_button'),",
+             "              ref.read(addProfilePageNotifierProvider.notifier).goManual();\n            },\n          ),",
+             FIX_BTNS_QR_FIRST)
+
+print("== v1.0.4: colourful world map asset ==")
+# The grey asset is colourised by landmass (see zixora/images/colourise_map.py):
+# same 2550x1208, same coastlines, so the marker projection is untouched.
+_map_src = Path("zixora/images/world_map.png")
+if not _map_src.exists():
+    sys.exit(f"FAIL: overlay file missing: {_map_src}")
+shutil.copyfile(_map_src, "assets/images/world_map.png")
+print(f"  copied {_map_src} -> assets/images/world_map.png")
+
+print("== v1.0.4: bottom-nav label 'Support', one line ==")
+# "Customer Service" was too long for its slot at the user's font scale, so
+# it wrapped to two centred lines — which read as slanted next to the three
+# one-line labels. The glyphs were never italic (same widget, style and
+# font as the others); the wrap was the difference. "Support" fits on one
+# line in the same style. The Support page's own title stays
+# "Customer Service".
+replace_once("lib/core/router/adaptive_layout/my_adaptive_layout.dart",
+             "    if (isMobileBreakpoint) ShellRouteAction(Icons.support_agent_rounded, 'Customer Service'),",
+             "    if (isMobileBreakpoint) ShellRouteAction(Icons.support_agent_rounded, 'Support'),")
 
 print("== post-checks ==")
 left = []
