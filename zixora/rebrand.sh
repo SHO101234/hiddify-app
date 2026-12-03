@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.7 (speed-test fix + Renew button) ==")
-# versionCode 50923: one above v1.0.6's 50922, so this installs as an
+print("== version: Zixora Premium 1.0.8 (Ookla WebView speed test) ==")
+# versionCode 50924: one above v1.0.7's 50923, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.7+50923.
-# The header will show "1.0.7".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.8+50924.
+# The header will show "1.0.8".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.7+50923")
+             "version: 1.0.8+50924")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -298,9 +298,15 @@ print("== expiry notification: scheduled reminder on the expiry day ==")
 # flutter_local_notifications 22.x needs Flutter >= 3.38.1 (CI uses 3.38.x);
 # timezone is a direct dep per the plugin's lint rule. No manifest change:
 # POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED are already declared.
+# v1.0.8: the Speed tab embeds the real Ookla site (webview_flutter)
+# instead of the built-in test — the core's speedTest calls never
+# transferred the requested bytes, so no in-app test could show real
+# numbers (v1.0.6's 7.6 Gbps, v1.0.7's still-wrong stored speed). The
+# WebView runs Ookla's own test through the tunnel, so the result is
+# the VPN speed. No manifest change: INTERNET is already declared.
 replace_once("pubspec.yaml",
              "  shared_preferences: ^2.5.2",
-             "  shared_preferences: ^2.5.2\n  flutter_local_notifications: ^22.0.0\n  timezone: ^0.11.0")
+             "  shared_preferences: ^2.5.2\n  flutter_local_notifications: ^22.0.0\n  timezone: ^0.11.0\n  webview_flutter: ^4.13.0")
 # New overlay Dart file -> lib/.
 _src = Path("zixora/lib/core/notification/expiry_reminder_service.dart")
 if not _src.exists():
