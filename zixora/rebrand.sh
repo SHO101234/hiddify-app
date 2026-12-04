@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.12 (button Z green when connected, no pale rim, Home + key entry; connect speed investigated, no code change) ==")
-# versionCode 50928: one above v1.0.11's 50927, so this installs as an
+print("== version: Zixora Premium 1.0.13 (white bevel arc gone, green rim restored, gradient splash Z) ==")
+# versionCode 50929: one above v1.0.12's 50928, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.12+50928.
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.13+50929.
 # The header will show "1.0.12".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.12+50928")
+             "version: 1.0.13+50929")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -1097,6 +1097,35 @@ replace_once("lib/features/home/widget/eclipse_button_painter.dart",
 replace_once("lib/features/home/widget/eclipse_button_painter.dart",
              "/// The disc is the normal theme disc, the rim is light green\n/// 0xFF81C784, and the Z is the same light green (set in\n/// connection_button.dart). No halo, no dark-green fill, and no white\n/// sheen rect: that rect read as a lighter square panel inside the Z.",
              "/// The disc is the normal theme disc. v1.0.12: the light-green rim\n/// read as a white ring on-device, so it is gone; the Z is light green\n/// 0xFF81C784 when connected (tinted in connection_button.dart).\n/// No halo, no dark-green fill, and no white sheen rect: that rect\n/// read as a lighter square panel inside the Z.")
+
+print("== v1.0.13: white bevel arc gone, green rim restored, gradient splash Z ==")
+# His on-device verdict on v1.0.12 (2026-12-04): (1) the white arc on the
+# button is STILL there, top-left, in the disconnected state; (2) when
+# connected only the Z glows green — the whole circle used to glow green;
+# (3) on a new phone the launch splash shows a big flat blue Z, not our
+# real gradient Z. All three are cosmetic; no connect/launch-path change.
+# (1) The arc: the _Body bevel always drew a thin white shine arc on the
+# upper left (opacity .8). Invisible on the old white disc; visible once
+# v1.0.10 made the disc navy. Remove ONLY that arc call (the dark shade
+# arc at the lower edge stays). _Soft.shine's definition stays: it is
+# still listed in _Soft.all, which _Atlas bakes.
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "    // the bevel: darker towards the edge, a soft shade inside the lower edge and a thin\n    // highlight on the upper left\n",
+             "    // the bevel: darker towards the edge, a soft shade inside the lower edge.\n    // v1.0.13: the thin white highlight on the upper left is gone — it was\n    // invisible on the old white disc and read as a pale arc once the disc\n    // went navy in v1.0.10.\n")
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "    mesh.paintIn(Colors.white);\n    mesh.arc(\n      _Soft.shine,\n      radius: r - 2.5,\n      start: math.pi * 1.1,\n      sweep: math.pi * .5,\n      opacity: .8,\n      cap: _Soft.shine.cap,\n    );\n",
+             "    // v1.0.13: no white shine arc — see the bevel comment above.\n")
+# (2) The rim: v1.0.12 removed it by misreading his "pale/white ring"
+# feedback — that pale arc was the bevel shine, not the rim. Restore it,
+# in a deeper green (0xFF44A334) and slightly thicker (2.0), so it reads
+# green on-device instead of pale.
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "  x.disc();\n  // v1.0.12: the light-green rim read as a white ring round the disc\n  // on-device, so it is gone — the green Z carries the state now.\n",
+             "  x.disc();\n  // v1.0.13: the rim is back — v1.0.12 removed it by misreading the\n  // pale arc as the rim; the arc was the bevel shine (removed above).\n  // Deeper green + thicker, so it reads green on-device, not pale.\n  x.ring(x.r - .5, const Color(0xFF44A334), 2.0);\n")
+# Keep the _connected doc comment honest about the rim being back.
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "/// The disc is the normal theme disc. v1.0.12: the light-green rim\n/// read as a white ring on-device, so it is gone; the Z is light green\n/// 0xFF81C784 when connected (tinted in connection_button.dart).\n/// No halo, no dark-green fill, and no white sheen rect: that rect\n/// read as a lighter square panel inside the Z.",
+             "/// The disc is the normal theme disc, the rim is green\n/// 0xFF44A334, and the Z is light green 0xFF81C784 when connected\n/// (tinted in connection_button.dart). v1.0.13 restores the rim that\n/// v1.0.12 removed by mistake; the pale arc was the bevel shine, not\n/// the rim. No halo, no dark-green fill, and no white sheen rect:\n/// that rect read as a lighter square panel inside the Z.")
 
 # v1.0.10 changed the default connection-test-url to Google's
 # generate_204; v1.0.11 REVERTS that: the v1.0.10 build could not connect
