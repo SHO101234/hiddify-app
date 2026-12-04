@@ -30,6 +30,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// v1.0.7: when the active subscription expires within 7 days, a Renew
 /// card appears under the profile row. Renew also lives on the Support
 /// tab at all times.
+///
+/// v1.0.12: a + at the top corner opens the add-profile sheet straight
+/// from Home (Hiddify-style) — tap, pick a method, enter the key, done.
+/// No digging through Settings / profiles to add a key.
 class HomePage extends HookConsumerWidget {
   const HomePage({super.key});
 
@@ -55,7 +59,19 @@ class HomePage extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 16),
+              // v1.0.12: + at the top corner — the add-profile sheet
+              // (QR / clipboard / file / manual) straight from Home.
+              Row(
+                children: [
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.add_rounded),
+                    tooltip: 'Add subscription',
+                    onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
               if (noProfile)
                 Card(
                   margin: const EdgeInsets.symmetric(horizontal: 16),
