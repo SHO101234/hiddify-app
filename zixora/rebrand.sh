@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.10 (gradient-Z button, Renew borders, fast launch, size trim) ==")
-# versionCode 50926: one above v1.0.9's 50925, so this installs as an
+print("== version: Zixora Premium 1.0.11 (recovery: v1.0.9 connect path; keeps Renew borders + gradient-Z button) ==")
+# versionCode 50927: one above v1.0.10's 50926, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.10+50926.
-# The header will show "1.0.10".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.11+50927.
+# The header will show "1.0.11".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.10+50926")
+             "version: 1.0.11+50927")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -1075,38 +1075,20 @@ replace_once("lib/features/home/widget/eclipse_button_painter.dart",
              "    canvas.drawCircle(_center, _r, Paint()..color = Colors.white);",
              "    // Zixora: navy disc so the light end of the gradient Z reads (on the\n    // old white disc it washed out).\n    canvas.drawCircle(_center, _r, Paint()..color = const Color(0xFF091F5B));")
 
-print("== v1.0.10: faster first connect — lighter test URL ==")
-# On connect the core waits for its first successful ping (urltest round)
-# before the button can show Started. The default test URL fetched a small
-# HTML page from Apple; Google's connectivity check answers an empty 204,
-# which is the lightest round-trip available — and it is already one of the
-# URLs the user can pick in Settings, so this only changes the default.
-# This is the one connect-path change that is safe from the overlay: the
-# selector/urltest themselves live in the Go core, keep-top-quick is already
-# on by default, and changing default-proxy (balance/lowest/first) would be
-# a behaviour gamble on unverified core semantics — not done.
-replace_once("lib/features/settings/data/config_option_repository.dart",
-             "    \"http://captive.apple.com/hotspot-detect.html\",\n    possibleValues: List.of([",
-             "    \"http://connectivitycheck.gstatic.com/generate_204\",\n    possibleValues: List.of([",)
+# v1.0.10 changed the default connection-test-url to Google's
+# generate_204; v1.0.11 REVERTS that: the v1.0.10 build could not connect
+# on the user's phone, and the default test URL was one of the two
+# connect-path changes in v1.0.10. The upstream default (Apple's captive
+# portal check) stays untouched now, exactly as in v1.0.9. No patch here
+# on purpose.
 
-print("== v1.0.10: faster app start — core setup after the first frame ==")
-# lazyBootstrap awaited the hiddify-core native setup (core process + gRPC
-# + mTLS) before runApp, so the ~4s the user sees is largely the core
-# blocking the first frame. It now runs after runApp: the status stream
-# picks the core up when ready, profile loading and the expiry-notification
-# setup are untouched (neither depends on the core), and connect() calls
-# setup() itself, so an early tap still works. setup() is re-runnable by
-# design (it runs again on every resume), and the same restart signal the
-# notifiers already watch fires when it lands.
-BOOTSTRAP_DEFERRED_CORE = '''  // Zixora: the core's native setup (process + gRPC + mTLS) is the slowest
-  // part of launch and it blocks the first frame. Run it after runApp so
-  // the app opens at once; the status stream picks it up when ready, and
-  // connect() calls setup() itself, so an early tap still works. setup()
-  // is re-runnable by design (it runs again on every resume).
-  unawaited(_safeInit("hiddify-core", () => container.read(hiddifyCoreServiceProvider).init()));'''
-replace_once("lib/bootstrap.dart",
-             '  await _safeInit("hiddify-core", () => container.read(hiddifyCoreServiceProvider).init());',
-             BOOTSTRAP_DEFERRED_CORE)
+# v1.0.10 deferred the hiddify-core native setup to after the first frame
+# (unawaited) to make the app open faster; v1.0.11 REVERTS that: the
+# v1.0.10 build could not connect on the user's phone, and the deferred
+# core init was the other connect-path change in v1.0.10. The upstream
+# awaited setup before runApp stays untouched now, exactly as in v1.0.9.
+# The faster-start work needs a safer approach later — not re-attempted
+# here. No patch here on purpose.
 
 print("== v1.0.10: smaller APK — split debug info out of libapp.so ==")
 # The 132 MB sing-box core dominates the APK and cannot shrink from here.
