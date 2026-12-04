@@ -46,15 +46,15 @@ def replace_sub(path, old, new, expect):
     print(f"  ok {path}: {count[0]}x {old!r} -> {new!r} (values only)")
     return count[0]
 
-print("== version: Zixora Premium 1.0.11 (recovery: v1.0.9 connect path; keeps Renew borders + gradient-Z button) ==")
-# versionCode 50927: one above v1.0.10's 50926, so this installs as an
+print("== version: Zixora Premium 1.0.12 (button Z green when connected, no pale rim, Home + key entry; connect speed investigated, no code change) ==")
+# versionCode 50928: one above v1.0.11's 50927, so this installs as an
 # update over it (same release key) instead of refusing.
 # NOTE: pubspec needs full semver (major.minor.patch) — "1.0+50916" is REJECTED
-# by `flutter pub get` ("Invalid version number"), so it is 1.0.11+50927.
-# The header will show "1.0.11".
+# by `flutter pub get` ("Invalid version number"), so it is 1.0.12+50928.
+# The header will show "1.0.12".
 replace_once("pubspec.yaml",
              "version: 5.9.15+50915",
-             "version: 1.0.11+50927")
+             "version: 1.0.12+50928")
 
 print("== applicationId / label / shortcuts ==")
 replace_once("android/app/build.gradle",
@@ -1074,6 +1074,29 @@ replace_once("lib/features/home/widget/eclipse_button_painter.dart",
 replace_once("lib/features/home/widget/eclipse_button_painter.dart",
              "    canvas.drawCircle(_center, _r, Paint()..color = Colors.white);",
              "    // Zixora: navy disc so the light end of the gradient Z reads (on the\n    // old white disc it washed out).\n    canvas.drawCircle(_center, _r, Paint()..color = const Color(0xFF091F5B));")
+
+print("== v1.0.12: connect button Z green when connected, pale rim gone ==")
+# His verdict on v1.0.11 (2026-12-04): (1) the light-green rim round the
+# navy disc reads as a WHITE ring on-device — it goes away entirely; the
+# green Z carries the connected state now. (2) The Z no longer turns green
+# when connected: v1.0.6 set the connected Z to light green 0xFF81C784 in
+# connection_button.dart, but that only coloured the PAINTED logo, and
+# v1.0.10 switched the painted logo off (drawLogo: false) for the static
+# gradient image — so the green silently stopped working. Tint the image
+# itself: flat light green while connected (BlendMode.srcIn keeps the
+# image's alpha, so the Z stays crisp), gradient while disconnected.
+# Disc stays navy; "Connected" label + timer unchanged.
+replace_once("lib/features/home/widget/connection_button.dart",
+             "child: Image.asset('assets/images/zixora_z_mark.png', width: 70, height: 65),",
+             "child: Image.asset(\n                                'assets/images/zixora_z_mark.png',\n                                width: 70,\n                                height: 65,\n                                // Zixora v1.0.12: green while connected, like the old\n                                // painted Z — the gradient shows while disconnected.\n                                color: look == _Look.connected ? const Color(0xFF81C784) : null,\n                                colorBlendMode: BlendMode.srcIn,\n                              ),")
+# The rim itself: drop the ring call + its comment from _connected.
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "  x.disc();\n  // the rim, light green — the only green on the button besides the Z\n  x.ring(x.r - .5, const Color(0xFF81C784), 1.6);\n",
+             "  x.disc();\n  // v1.0.12: the light-green rim read as a white ring round the disc\n  // on-device, so it is gone — the green Z carries the state now.\n")
+# Keep the _connected doc comment honest about the rim being gone.
+replace_once("lib/features/home/widget/eclipse_button_painter.dart",
+             "/// The disc is the normal theme disc, the rim is light green\n/// 0xFF81C784, and the Z is the same light green (set in\n/// connection_button.dart). No halo, no dark-green fill, and no white\n/// sheen rect: that rect read as a lighter square panel inside the Z.",
+             "/// The disc is the normal theme disc. v1.0.12: the light-green rim\n/// read as a white ring on-device, so it is gone; the Z is light green\n/// 0xFF81C784 when connected (tinted in connection_button.dart).\n/// No halo, no dark-green fill, and no white sheen rect: that rect\n/// read as a lighter square panel inside the Z.")
 
 # v1.0.10 changed the default connection-test-url to Google's
 # generate_204; v1.0.11 REVERTS that: the v1.0.10 build could not connect
