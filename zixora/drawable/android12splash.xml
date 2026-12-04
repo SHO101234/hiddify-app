@@ -3,7 +3,19 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Zixora v1.0.13: the real gradient Z (was flat #334DAE). Gradient
+         measured from z-mark-crop.png: top #7EA0D6, mid #9EBAE2,
+         bottom #D0DFF5. Vertical, across the Z's own span (y 28-80). -->
     <path
-        android:pathData="M24,28 L84,28 L84,42 L48,66 L84,66 L84,80 L24,80 L24,66 L60,42 L24,42 Z"
-        android:fillColor="#334DAE" />
+        android:pathData="M24,28 L84,28 L84,42 L48,66 L84,66 L84,80 L24,80 L24,66 L60,42 L24,42 Z">
+        <gradient
+            android:type="linear"
+            android:startX="54"
+            android:startY="28"
+            android:endX="54"
+            android:endY="80"
+            android:startColor="#7EA0D6"
+            android:centerColor="#9EBAE2"
+            android:endColor="#D0DFF5" />
+    </path>
 </vector>
