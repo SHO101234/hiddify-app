@@ -1177,14 +1177,14 @@ print("== windows branding (v1.0.0-windows): first Windows build ==")
 # make/sh/pwsh quoting that cannot be tested on this VM. Known v1 gap.
 replace_once("windows/CMakeLists.txt",
              'set(BINARY_NAME "Hiddify")',
-             'set(BINARY_NAME "Zixora Premium")')
+             'set(BINARY_NAME "ZixoraPremium")')
 for old, new in [
     ('VALUE "CompanyName", "Hiddify" "\\0"', 'VALUE "CompanyName", "Zixora" "\\0"'),
     ('VALUE "FileDescription", "Hiddify" "\\0"', 'VALUE "FileDescription", "Zixora Premium" "\\0"'),
     ('VALUE "InternalName", "hiddify" "\\0"', 'VALUE "InternalName", "Zixora Premium" "\\0"'),
     ('VALUE "LegalCopyright", "Copyright (C) 2023 Hiddify.com. All rights reserved." "\\0"',
      'VALUE "LegalCopyright", "Copyright (C) 2026 Zixora. All rights reserved." "\\0"'),
-    ('VALUE "OriginalFilename", "Hiddify.exe" "\\0"', 'VALUE "OriginalFilename", "Zixora Premium.exe" "\\0"'),
+    ('VALUE "OriginalFilename", "Hiddify.exe" "\\0"', 'VALUE "OriginalFilename", "ZixoraPremium.exe" "\\0"'),
     ('VALUE "ProductName", "hiddify" "\\0"', 'VALUE "ProductName", "Zixora Premium" "\\0"'),
 ]:
     replace_once("windows/runner/Runner.rc", old, new)
@@ -1219,7 +1219,7 @@ if not _ico_src.exists():
 shutil.copyfile(_ico_src, "windows/runner/resources/app_icon.ico")
 print(f"  copied {_ico_src} -> windows/runner/resources/app_icon.ico")
 for _p, _need in [
-    ("windows/CMakeLists.txt", 'set(BINARY_NAME "Zixora Premium")'),
+    ("windows/CMakeLists.txt", 'set(BINARY_NAME "ZixoraPremium")'),
     ("windows/runner/Runner.rc", 'VALUE "ProductName", "Zixora Premium"'),
     ("windows/runner/main.cpp", 'window.Create(L"Zixora Premium", origin, size)'),
     ("windows/packaging/exe/make_config.yaml", "display_name: Zixora Premium"),
