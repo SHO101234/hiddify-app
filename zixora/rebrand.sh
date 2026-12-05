@@ -5,6 +5,10 @@
 # pristine checkout; every edit fails loudly if its anchor is missing or duplicated.
 set -euo pipefail
 
+# Windows runners default Python stdio to cp1252, which cannot print the
+# Persian brand string below — force UTF-8 stdio for every python3 call.
+export PYTHONIOENCODING=utf-8
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 echo "rebrand: repo root $ROOT"
@@ -14,8 +18,9 @@ import json
 import shutil
 import sys
 from pathlib import Path
-# Windows runners default stdout/stderr to cp1252, which crashes print()
-# on non-ASCII brand strings (e.g. fa Persian). Force UTF-8.
+
+# Same fix inside Python: the rebrand prints a Persian string (fa.i18n.json),
+# and a cp1252 stdout would crash the run (UnicodeEncodeError).
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
