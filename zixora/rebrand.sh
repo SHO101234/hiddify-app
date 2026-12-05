@@ -1157,6 +1157,68 @@ replace_once("Makefile",
              "  --build-target-platform=android-arm,android-arm64,android-x64 \\\n\t  --build-dart-define=sentry_dsn=$(SENTRY_DSN) --build-dart-define=commit=$(APP_COMMIT)",
              "  --build-target-platform=android-arm,android-arm64,android-x64 \\\n\t  --build-dart-define=sentry_dsn=$(SENTRY_DSN) --build-dart-define=commit=$(APP_COMMIT) --flutter-build-args split-debug-info=build/symbols")
 
+print("== windows branding (v1.0.0-windows): first Windows build ==")
+# The Windows app ships from the same tree: BINARY_NAME is the exe name,
+# Runner.rc is the exe's version info (what Explorer / Task Manager show),
+# main.cpp is the window title + single-instance strings (they must match
+# each other), make_config.yaml is the Inno Setup installer config, and
+# the .ico is the exe + installer + taskbar icon. MSIX is skipped.
+# NOTE: the portable zip's inner folder stays "Hiddify" — the Makefile's
+# zip repack hardcodes that name, and renaming it needs nested
+# make/sh/pwsh quoting that cannot be tested on this VM. Known v1 gap.
+replace_once("windows/CMakeLists.txt",
+             'set(BINARY_NAME "Hiddify")',
+             'set(BINARY_NAME "Zixora Premium")')
+for old, new in [
+    ('VALUE "CompanyName", "Hiddify" "\\0"', 'VALUE "CompanyName", "Zixora" "\\0"'),
+    ('VALUE "FileDescription", "Hiddify" "\\0"', 'VALUE "FileDescription", "Zixora Premium" "\\0"'),
+    ('VALUE "InternalName", "hiddify" "\\0"', 'VALUE "InternalName", "Zixora Premium" "\\0"'),
+    ('VALUE "LegalCopyright", "Copyright (C) 2023 Hiddify.com. All rights reserved." "\\0"',
+     'VALUE "LegalCopyright", "Copyright (C) 2026 Zixora. All rights reserved." "\\0"'),
+    ('VALUE "OriginalFilename", "Hiddify.exe" "\\0"', 'VALUE "OriginalFilename", "Zixora Premium.exe" "\\0"'),
+    ('VALUE "ProductName", "hiddify" "\\0"', 'VALUE "ProductName", "Zixora Premium" "\\0"'),
+]:
+    replace_once("windows/runner/Runner.rc", old, new)
+for old, new in [
+    ('::FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Hiddify")',
+     '::FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Zixora Premium")'),
+    ('  if (SendAppLinkToInstance(L"Hiddify"))',
+     '  if (SendAppLinkToInstance(L"Zixora Premium"))'),
+    ('CreateMutex(NULL, TRUE, L"HiddifyMutex")',
+     'CreateMutex(NULL, TRUE, L"ZixoraPremiumMutex")'),
+    ('FindWindowA(NULL, "Hiddify")', 'FindWindowA(NULL, "Zixora Premium")'),
+    ('    if (window.SendAppLinkToInstance(L"Hiddify"))',
+     '    if (window.SendAppLinkToInstance(L"Zixora Premium"))'),
+    ('window.Create(L"Hiddify", origin, size)',
+     'window.Create(L"Zixora Premium", origin, size)'),
+]:
+    replace_once("windows/runner/main.cpp", old, new)
+for old, new in [
+    ('app_id: 6L903538-42B1-4596-G479-BJ779F21A65D',
+     'app_id: cf1f375b-ac74-469a-8f61-4e7e19adc2a6'),
+    ('publisher_name: Hiddify', 'publisher_name: Zixora'),
+    ('publisher_url: https://github.com/hiddify/hiddify-app',
+     'publisher_url: https://github.com/SHO101234/zixora-premium'),
+    ('display_name: Hiddify', 'display_name: Zixora Premium'),
+    ('install_dir_name: "{autopf64}\\\\Hiddify"',
+     'install_dir_name: "{autopf64}\\\\Zixora Premium"'),
+]:
+    replace_once("windows/packaging/exe/make_config.yaml", old, new)
+_ico_src = Path("zixora/windows/app_icon.ico")
+if not _ico_src.exists():
+    sys.exit(f"FAIL: overlay file missing: {_ico_src}")
+shutil.copyfile(_ico_src, "windows/runner/resources/app_icon.ico")
+print(f"  copied {_ico_src} -> windows/runner/resources/app_icon.ico")
+for _p, _need in [
+    ("windows/CMakeLists.txt", 'set(BINARY_NAME "Zixora Premium")'),
+    ("windows/runner/Runner.rc", 'VALUE "ProductName", "Zixora Premium"'),
+    ("windows/runner/main.cpp", 'window.Create(L"Zixora Premium", origin, size)'),
+    ("windows/packaging/exe/make_config.yaml", "display_name: Zixora Premium"),
+]:
+    if _need not in Path(_p).read_text(encoding="utf-8"):
+        sys.exit(f"FAIL: {_p}: missing branded string: {_need!r}")
+print("  windows branding verified (exe name, version info, window title, installer config)")
+
 print("== post-checks ==")
 left = []
 for p in Path("android").rglob("*"):
