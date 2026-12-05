@@ -1175,6 +1175,10 @@ print("== windows branding (v1.0.0-windows): first Windows build ==")
 # NOTE: the portable zip's inner folder stays "Hiddify" — the Makefile's
 # zip repack hardcodes that name, and renaming it needs nested
 # make/sh/pwsh quoting that cannot be tested on this VM. Known v1 gap.
+# BINARY_NAME must stay space-free: it is the CMake target name, and
+# "Zixora Premium" breaks CMake configure ("target name ... is reserved
+# or not valid"). The user-facing name stays "Zixora Premium" (window
+# title, installer display name, version info).
 replace_once("windows/CMakeLists.txt",
              'set(BINARY_NAME "Hiddify")',
              'set(BINARY_NAME "ZixoraPremium")')
