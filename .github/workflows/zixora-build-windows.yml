@@ -6,6 +6,7 @@ on:
 env:
   # The Makefile uses the POSIX rm of the runner instead of cmd's rmdir.
   IS_GITHUB_ACTIONS: 1
+    PYTHONUTF8: 1
 
 jobs:
   build:
