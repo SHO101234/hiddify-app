@@ -1,0 +1,69 @@
+name: Zixora Build Windows (Zixora Premium v1.0.0)
+
+on:
+  workflow_dispatch:
+
+env:
+  # The Makefile uses the POSIX rm of the runner instead of cmd's rmdir.
+  IS_GITHUB_ACTIONS: 1
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v5.9.15
+
+      - name: Apply Zixora rebrand overlay
+        shell: bash
+        run: |
+          git fetch origin main --depth=1
+          git checkout origin/main -- zixora
+          bash zixora/rebrand.sh
+
+      - name: Set up Flutter, tools and core
+        uses: ./.github/actions/setup-flutter
+        with:
+          platform: windows
+
+      - name: Build Windows setup (Inno Setup)
+        # PowerShell reports only the last command, so each make call is
+        # a step of its own (same reason as in setup-flutter).
+        shell: pwsh
+        run: make windows-exe-release CHANNEL=prod
+
+      - name: Build Windows portable zip
+        shell: pwsh
+        run: make windows-zip-release CHANNEL=prod
+
+      - name: Collect the packages
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path dist -Recurse | Select-Object FullName
+          New-Item -ItemType Directory -Path out -Force | Out-Null
+          $names = [ordered]@{
+            exe = 'Zixora Premium-Windows-Setup-x64.exe'
+            zip = 'Zixora Premium-Windows-Portable-x64.zip'
+          }
+          foreach ($ext in $names.Keys) {
+            $name = $names[$ext]
+            $files = Get-ChildItem -Path dist -Recurse -File | Where-Object { $_.Extension -ieq ".$ext" }
+            if (-not $files) { Write-Error "No *.$ext under dist for $name"; exit 1 }
+            foreach ($file in $files) {
+              Write-Host "Moving $($file.FullName) -> out\$name"
+              Move-Item -Path $file.FullName -Destination (Join-Path out $name) -Force
+            }
+          }
+          Get-ChildItem -Path out
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zixora-premium-windows
+          path: out/*
+          retention-days: 30
+          if-no-files-found: error
