@@ -14,6 +14,10 @@ import json
 import shutil
 import sys
 from pathlib import Path
+# Windows runners default stdout/stderr to cp1252, which crashes print()
+# on non-ASCII brand strings (e.g. fa Persian). Force UTF-8.
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 def replace_once(path, old, new):
     p = Path(path)
